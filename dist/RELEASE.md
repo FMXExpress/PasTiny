@@ -11,7 +11,8 @@ Ready-to-run packages built from `main`. Each DOS package is self-contained: unz
 
 Notes
 
-- `DELPHI1.ZIP` now holds a compiled `TINY.EXE` (50,432 bytes), built with the Delphi 1 command-line compiler (`DCC /B TINY.DPR`, Delphi Compiler Version 8.0) after five source fixes. It compiles and links without errors, but it has not been run under Windows 3.1, so treat it as untested.
-- `PASASM.ZIP` and `PASRES.ZIP` include the six experts, the two-kilobyte router, the exporter and the world builder. Both were unpacked into empty directories and run under DOSBox-X.
-- `SPEC100.ZIP` was unpacked into an empty directory and its own check file (`CHECK.BAT`) run under DOSBox-X.
-- Everything was tested in an emulator. Nothing here was run on a physical 386.
+- **This release is the whole-number engine.** `TP7TINY.ZIP`, `PASASM.ZIP`, `PASRES.ZIP`, `SPEC100.ZIP` and `DELPHI1.ZIP` no longer use floating point while they think, so a machine without a coprocessor no longer spends its time emulating one. In DOSBox-X as a 386 at 50,000 cycles with the FPU off: PasTiny answered five questions (189 tokens) in 15.7 s against 96.8 s, about 12 tokens a second against 2; the 100 specialists wrote their eleven check answers in 59.4 s against 389.8 s; a PasTinyAsm session of two requests took 11.3 s against 64.4 s. The answers are the same as before.
+- `TINYPAS.ZIP` is **not** rebuilt and still has the earlier engine, which needs a coprocessor or its emulator.
+- `PASASM.ZIP` and `PASRES.ZIP` have no floating point left at all; the banner says `FPU not used`. The resident edition has about 10 KB more memory free than before.
+- `DELPHI1.ZIP` holds `TINY.EXE` (57,088 bytes) built with the Delphi 1 command-line compiler (`DCC /B TINY.DPR`, Delphi Compiler Version 8.0). It has not been run under Windows 3.1, so treat it as untested.
+- The times are from an emulator. Nothing here was run on a physical 386.
