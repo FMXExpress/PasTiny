@@ -45,3 +45,12 @@ THE OTHER TWO PROGRAMS, FPU DISABLED (OFF.CON)
   The answers and the programs written are the same, old and new.
 
 These are emulator comparisons, not physical Pocket386 measurements.
+
+ON A REAL POCKET386 (386SX-40, no coprocessor), as reported by the
+project owner from the speed each program shows; no logs kept
+                          floating point engine   whole-number engine
+  PasTiny (TP7TINY)       0.1-0.2 tokens/s        0.6-0.7 tokens/s
+  PasTinyMoE (SPEC100)    0.1-0.2                 0.8
+  PasTinyAsm              0.1-0.2                 0.6-0.7
+  Delphi 1, Windows       0.1-0.2                 0.6-0.7
+  Free Pascal (TINYPAS)   reported no coprocessor; no speed recorded

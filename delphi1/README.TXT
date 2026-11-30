@@ -84,10 +84,10 @@ What was tested (on a modern Linux PC)
   - Built with Delphi 1: the command-line compiler (DCC, Delphi Compiler
     Version 8.0) compiles and links the whole program without errors
     under a DOS emulator; TINY.EXE comes to 57,088 bytes.
-  - Not tested: running TINY.EXE under Windows 3.1. The integer engine's
-    two new assembler routines (a 48-bit multiply-and-shift and a strided
-    dot product) are the ones the DOS version runs, but in this program
-    they have not yet run at all.
+  - Run on a real machine by the project owner: TINY.EXE works under
+    Windows on a Pocket386 (386SX-40, no coprocessor) at 0.6 to 0.7
+    letters a second, against 0.1 to 0.2 with the earlier engine. No
+    log of that run is kept here.
 
   The integer engine gives the same letters on every machine. With
   /FLOAT, floating point on a real 386/486 rounds slightly differently
