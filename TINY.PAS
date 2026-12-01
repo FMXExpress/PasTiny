@@ -4,8 +4,13 @@ program TINY;
 {$IFDEF GO32V2}{$DEFINE TINYDOS}{$ENDIF}
 {$IFDEF MSDOS}{$DEFINE TINYDOS}{$ENDIF}
 {$N+}{$E+}
+{$IFDEF FLOATMATH}{$DEFINE FLOATGLUE}{$ENDIF}
+{$IFDEF OLDGLUE}{$DEFINE FLOATGLUE}{$ENDIF}
 {$IFDEF DEBUG}{$R+}{$Q+}{$ELSE}{$R-}{$Q-}{$ENDIF}
-uses {$IFDEF GO32V2}Emu387,{$ENDIF}TNYNET,TNYSYS;
+(* The Free Pascal DOS build loads a coprocessor emulator only where it
+   has floating point to do.  The usual build has none, and must not
+   depend on the emulator, which fails to set up on some machines. *)
+uses {$IFDEF GO32V2}{$IFDEF FLOATGLUE}Emu387,{$ENDIF}{$ENDIF}TNYNET,TNYSYS;
 var Plain,Bench,Demo,Dump,DumpAll,Mono,Neon,SoundOn,VoiceOn:Boolean;
  I:Integer; Arg:String;
 procedure PlainLetter(C:Integer);
@@ -37,22 +42,32 @@ const Questions:array[1..5] of String[40]=(
  'what is the capital of peru','is a whale a fish','what is 7 times 8',
  'which countries border estonia','spell elephant');
 var J:Integer; Answer:String; Tokens,TotalTokens,TotalMs,T0,Elapsed:Longint;
- Seconds:Single;
+ Rate:Longint;
+(* thousandths as a number with three decimals *)
+function Thou(V:Longint):String;
+var A,B:String[12];
+begin
+ Str(V div 1000,A); Str(V mod 1000+1000,B); Thou:=A+'.'+Copy(B,2,3)
+end;
 begin
  Creativity:=0; T0:=NowMs; LoadModel('TINY.BIN'); AllocMemory;
- WriteLn('Load seconds: ',(NowMs-T0)/1000.0:0:3);
+ WriteLn('Load seconds: ',Thou(NowMs-T0));
  TotalTokens:=0; TotalMs:=0;
  for J:=1 to 5 do begin
   T0:=NowMs; Think(Questions[J],Answer,Tokens,nil,nil); Elapsed:=NowMs-T0;
   WriteLn('> ',Questions[J]); WriteLn('  ',Answer);
-  WriteLn('  tokens: ',Tokens,' seconds: ',Elapsed/1000.0:0:3);
+  WriteLn('  tokens: ',Tokens,' seconds: ',Thou(Elapsed));
   Inc(TotalTokens,Tokens); Inc(TotalMs,Elapsed)
  end;
- Seconds:=TotalMs/1000.0;
  WriteLn('Total tokens: ',TotalTokens);
- if Seconds>0 then WriteLn('Tokens/second: ',TotalTokens/Seconds:0:3)
+ if TotalMs>0 then begin
+  (* tokens a second in thousandths; the first product must fit 31 bits *)
+  if TotalTokens<2000 then Rate:=(TotalTokens*1000000+TotalMs div 2) div TotalMs
+  else Rate:=(TotalTokens*1000 div TotalMs)*1000;
+  WriteLn('Tokens/second: ',Thou(Rate))
+ end
  else WriteLn('Tokens/second: timer resolution exceeded');
- WriteLn('Seconds/answer: ',Seconds/5:0:3);
+ WriteLn('Seconds/answer: ',Thou((TotalMs*2+5) div 10));
  {$IFDEF FLOATMATH}WriteLn('Engine: FLOAT PASCAL');
  {$ELSE}
  {$IFDEF VER70}{$IFNDEF NOASM}WriteLn('Engine: INTEGER ASM');

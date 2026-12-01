@@ -22,8 +22,12 @@ type
  TTable=record Scale:PSglArr; W:PS8Arr; Rows,Cols:TIdx end;
  TStepProc=procedure(I,N:Integer); TLetterProc=procedure(C:Integer);
  TLoadProc=procedure(Done,Total:Integer); TFailProc=procedure;
-var D,L,H,HD,HID:Integer; Creativity:Integer; LastConf:Single;
- LayerAct:array[0..MAXL-1] of Single;
+var D,L,H,HD,HID:Integer; Creativity:Integer;
+ (* What the monitor shows, as whole numbers, so that the usual build has
+    no floating point in it at all: how sure the last letter was, in
+    thousandths, and how busy each layer is, in 4096ths. *)
+ LastMil:Integer; LayerLvl:array[0..MAXL-1] of Longint;
+ {$IFDEF FLOATGLUE}LastConf:Single; LayerAct:array[0..MAXL-1] of Single;{$ENDIF}
  OnLoad:TLoadProc; OnFail:TFailProc;
 procedure LoadModel(Name:String);
 procedure AllocMemory;
@@ -42,7 +46,7 @@ var Emb,Pos:TTable;
  {$IFDEF FLOATGLUE}Bx,Bh,Bq,Bt,Ba,Bm,Bs,Score:TVec;{$ENDIF}
  Xq,Qq,Ww:TQVec;
  Ee:array[0..CTX-1] of Longint;
- AttDiv:Single; TablesDone,TablesTotal:Integer;
+ {$IFDEF FLOATGLUE}AttDiv:Single;{$ENDIF} TablesDone,TablesTotal:Integer;
  F:File;
 {$I EXPTAB.INC}
 procedure Fail(Msg:String);
@@ -97,7 +101,7 @@ begin
     (H>MAXD) or (HID<8) or (HID>MAXHID) then
   Fail('TINY.BIN has a network size this program cannot handle.');
  if D mod H<>0 then Fail('TINY.BIN has a network size this program cannot handle.');
- HD:=D div H; AttDiv:=Sqrt(HD); TablesDone:=0; TablesTotal:=2+6*L;
+ HD:=D div H; {$IFDEF FLOATGLUE}AttDiv:=Sqrt(HD);{$ENDIF} TablesDone:=0; TablesTotal:=2+6*L;
  LoadTable(Emb,VOCAB,D); LoadTable(Pos,CTX,D);
  for J:=0 to L-1 do begin
   G1[J]:=LoadGains;
@@ -294,7 +298,7 @@ begin
   Matvec(Wo[Z],Ba,Bt); for I:=0 to D-1 do Bx[I]:=Bx[I]+Bt[I];
   Norm(Bx,G2[Z],Bh); Matvec(F1[Z],Bh,Bm); S:=0;
   for I:=0 to HID-1 do if Bm[I]<0 then Bm[I]:=0 else S:=S+Bm[I];
-  LayerAct[Z]:=S/HID; Matvec(F2[Z],Bm,Bt);
+  LayerAct[Z]:=S/HID; LayerLvl[Z]:=Trunc(LayerAct[Z]*4096.0); Matvec(F2[Z],Bm,Bt);
   for I:=0 to D-1 do Bx[I]:=Bx[I]+Bt[I]
  end;
  Norm(Bx,Gf,Bh); Matvec(Emb,Bh,Score)
@@ -320,6 +324,7 @@ begin
  Sum:=0; for I:=0 to VOCAB-1 do Sum:=Sum+Probability(Score[Best]-Score[I]);
  V:=Probability(Score[Best]-Score[Tok]); LastConf:=V/Sum;
  {$ENDIF}
+ LastMil:=Trunc(LastConf*1000.0);
  Chosen:=Tok
 end;
 function Pick:Integer;
@@ -643,8 +648,8 @@ begin
   for I:=0 to D-1 do Fx[I]:=Fx[I]+Ft[I];
   NormFix(Fx,G2[Z],Fh); S:=QuantFix(Fh,D,Xq); MatFix(F1[Z],Xq,S,Fm);
   Acc:=0;
-  for I:=0 to HID-1 do if Fm[I]<0 then Fm[I]:=0 else Acc:=Acc+Fm[I] shr 8;
-  LayerAct[Z]:=Acc/(256.0*HID);
+  for I:=0 to HID-1 do if Fm[I]<0 then Fm[I]:=0 else Acc:=Acc+Fm[I] shr 4;
+  LayerLvl[Z]:=Acc div HID;
   S:=QuantFix(Fm,HID,Xq); MatFix(F2[Z],Xq,S,Ft);
   for I:=0 to D-1 do Fx[I]:=Fx[I]+Ft[I]
  end;
@@ -656,7 +661,7 @@ var I,Best:Integer; Sum:Longint;
 begin
  Best:=0; for I:=1 to VOCAB-1 do if Fsc[I]>Fsc[Best] then Best:=I;
  Sum:=0; for I:=0 to VOCAB-1 do Sum:=Sum+ExpOf(Fsc[Best]-Fsc[I],9);
- LastConf:=ExpOf(Fsc[Best]-Fsc[Tok],9)/Sum;
+ LastMil:=(1000*ExpOf(Fsc[Best]-Fsc[Tok],9)) div Sum;
  Chosen:=Tok
 end;
 function Pick:Integer;

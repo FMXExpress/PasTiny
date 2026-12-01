@@ -20,7 +20,7 @@ const
  LOGO_X=16; LOGO_Y=2;
 var
  Vga,Logging:Boolean; ChatX,ChatY:Integer; LastQ,StatusRight:String;
- SndLog:Text; ActMax:array[0..MAXL-1] of Single;
+ SndLog:Text; ActMax:array[0..MAXL-1] of Longint;
  Heat:array[0..17] of Integer; HeatN:Integer; Speed10:Longint;
  BootY,AnsX0,AnsY0,AnsCol,Spin,ScrPrev:Integer;
 function Num(N:Longint):String;
@@ -174,12 +174,14 @@ var J,V,Attr,Ch:Integer;
 begin
  Full;
  for J:=0 to L-1 do if J<6 then begin
-  if LayerAct[J]>ActMax[J] then ActMax[J]:=LayerAct[J];
-  if ActMax[J]>0 then V:=Trunc(1000.0*LayerAct[J]/ActMax[J]) else V:=0;
+  (* the peak is kept 256 times finer than the level, so that sinking by a
+     200th a letter does not round away *)
+  if LayerLvl[J] shl 8>ActMax[J] then ActMax[J]:=LayerLvl[J] shl 8;
+  if ActMax[J]>=16 then V:=(16000*LayerLvl[J]) div (ActMax[J] shr 4) else V:=0;
   if J mod 2<>0 then Attr:=C_FRAME else Attr:=C_ANSWER;
-  Meter(MON_X+3,4+J,15,V,Attr); ActMax[J]:=ActMax[J]*0.995
+  Meter(MON_X+3,4+J,15,V,Attr); ActMax[J]:=ActMax[J]-ActMax[J] div 200
  end;
- V:=Trunc(LastConf*1000.0);
+ V:=LastMil;
  if V>800 then Attr:=C_ANSWER else if V>500 then Attr:=C_QTEXT else Attr:=C_HOT;
  Meter(MON_X,11,13,V,Attr); PutAt(MON_X+13,11,C_BRIGHT,' '+Field(V div 10,3)+'%');
  GotoXY(MON_X,13);
@@ -397,9 +399,9 @@ begin
   if not Dump then DelayMs(10)
  end;
  GotoXY(X,Y); Color(C_GLOW); PutCh(Chr(C)); ScrPrev:=C; Inc(AnsCol);
- if HeatN<18 then begin Heat[HeatN]:=Trunc(LastConf*1000.0); Inc(HeatN) end
+ if HeatN<18 then begin Heat[HeatN]:=LastMil; Inc(HeatN) end
  else begin
-  for K:=0 to 16 do Heat[K]:=Heat[K+1]; Heat[17]:=Trunc(LastConf*1000.0)
+  for K:=0 to 16 do Heat[K]:=Heat[K+1]; Heat[17]:=LastMil
  end;
  MonitorLive; if not VoiceOn then Tone(900+(C mod 16)*70,6); Flush
 end;

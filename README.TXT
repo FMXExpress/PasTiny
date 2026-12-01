@@ -65,7 +65,14 @@ working directory). FAST needs a DPMI host: CWSDPMI.EXE is included in BIN/DOS.
 CWSDPMI release 7 is unmodified. You are entitled to its source and binary
 updates: https://sandmann.dotster.com/cwsdpmi/ . See CWSDPMI.TXT.
 
-The FPC Emu387 unit is linked for machines without a coprocessor. Its runtime
+TINY.EXE, the integer build, has no floating point and needs no coprocessor,
+no emulator and no WMEMU387.DXE. It is built by tests/build_fpcdos.sh against
+a run-time library whose system unit is compiled again from the unchanged
+FPC 3.2.2 sources with -dOLD_ASSEMBLER: the stock unit copies memory blocks
+of more than 36 bytes through the coprocessor. BUILDFPC.BAT and make go32v2
+link the stock library and so give a program that needs a coprocessor.
+
+TNYFLT.EXE, the float build, links the FPC Emu387 unit. Its runtime
 file is WMEMU387.DXE, supplied by the FPC DOS distribution and included in
 BIN/DOS. Source/distribution: https://www.freepascal.org/ and
 https://downloads.freepascal.org/fpc/dist/3.2.2/i386-go32v2/dos322full.zip .
@@ -143,7 +150,10 @@ Known validation limits
 No BP7 DPMI compiler, 16-bit FPC build, Pocket386 or Pentium hardware,
 Windows host build or manual visual session was tested here.
 
-For the FPC go32v2 build, DOSBox-X 2025.02.01 with fpu=false failed:
+The FPC go32v2 integer build passes the 60 questions in DOSBox-X with
+fpu=false and no emulator file (tests/run_dos.sh). It has not been run on a
+physical machine without a coprocessor since it was rebuilt.
+For the FPC go32v2 float build, DOSBox-X 2025.02.01 with fpu=false failed:
 a minimal independent program using only the stock FPC Emu387 unit computes
 2*3 as NaN, and the network then fails. Forcing SET 387=N did not fix it.
 Inspection of this emulator version's core_normal/prefix_none.h shows that
@@ -175,8 +185,9 @@ validated as a replacement compiler for this port.
 
 BIN/TP7 contains the real-mode integer, float and NOASM builds. TP7TINY.ZIP
 is a separate flat, uppercase 8.3 archive containing these builds, the model,
-source and BUILD.BAT. Its built-in {$N+}{$E+} floating-point emulation needs
-neither CWSDPMI.EXE nor WMEMU387.DXE. Physical no-FPU hardware remains untested.
+source and BUILD.BAT. The integer builds contain no floating point and no
+emulator; they need neither CWSDPMI.EXE nor WMEMU387.DXE. On a Pocket386
+the integer build ran at 0.6 to 0.7 tokens a second (see README.md).
 The five-question benchmark passed with DOSBox-X fpu=false and FPU found: no.
 For reproducible classic checks with your own TPC.EXE and TURBO.TPL:
   TP7_DIR=/path/to/compiler/bin make test-tp7
