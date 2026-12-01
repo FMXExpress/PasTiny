@@ -35,7 +35,7 @@ PasTiny’s Turbo Pascal 7 DOS build, captured from the VGA text buffer with its
 
 ## Run on DOS
 
-For a 386 without a coprocessor, use **[TP7TINY.ZIP](https://github.com/FMXExpress/PasTiny/raw/refs/heads/main/dist/TP7TINY.ZIP)**: the Turbo Pascal 7 real-mode build with built-in floating-point emulation. It has passed all 60 reference answers with the FPU enabled, plus the five-question benchmark with `fpu=false`. Physical Pocket386 hardware remains untested. No CWSDPMI or WMEMU387 file is needed for this build.
+For a 386 without a coprocessor, use **[TP7TINY.ZIP](https://github.com/FMXExpress/PasTiny/raw/refs/heads/main/dist/TP7TINY.ZIP)**: the Turbo Pascal 7 real-mode build, whose engine works in whole numbers only. It has passed all 60 reference answers with the FPU enabled, plus the five-question benchmark with `fpu=false`, and it runs on a physical Pocket386 at 0.6 to 0.7 tokens a second ([measurements](#on-a-real-pocket386)). No CWSDPMI or WMEMU387 file is needed for this build.
 
 For the Free Pascal 32-bit DOS build, download [TINYPAS.ZIP](https://github.com/FMXExpress/PasTiny/raw/refs/heads/main/dist/TINYPAS.ZIP) and extract it into a DOS directory. The archive is flat and **every entry uses uppercase 8.3 filenames**. It includes the Pascal integer and float executables, unchanged model, runtime files, Pascal source, and build commands.
 
@@ -45,7 +45,7 @@ TINY 0 /P
 TINY /BENCH > BENCH.TXT
 ```
 
-Keep `TINY.BIN` in the working directory and `CWSDPMI.EXE` beside the DOS executable. `WMEMU387.DXE` is included for the linked Free Pascal emulator support. **FPC no-FPU operation and physical Pocket386 acceptance remain unverified**; see the test limitations below.
+Keep `TINY.BIN` in the working directory and `CWSDPMI.EXE` beside the DOS executable. `WMEMU387.DXE` is included for the linked Free Pascal emulator support. **On a Pocket386 this build reported that there is no coprocessor, and no speed was recorded for it; it still has the earlier engine.** Use `TP7TINY.ZIP` there.
 
 The repository root `TINY.EXE` is the original Turbo C reference executable. The new Pascal builds are [`BIN/DOS/TINY.EXE`](BIN/DOS/TINY.EXE) (integer) and [`BIN/DOS/TNYFLT.EXE`](BIN/DOS/TNYFLT.EXE) (float). `TINYPAS.ZIP` contains only the Pascal executables.
 
@@ -102,6 +102,20 @@ The default engine now does everything in whole numbers. Before, only the dot pr
 
 That is about six times faster without a coprocessor, and the same speed as with one (15.62 s for the five questions with the FPU on, against 15.33 s for the old engine). All 60 reference answers are unchanged in every build. Start-up needs no floating point either: the exponential table is in the program (`EXPTAB.INC`) and the file's scales are taken apart bit by bit. The figures below this section were measured before the change and are kept as they were. Emulator figures, not Pocket386 measurements; raw logs in [BENCH/INTGLUE.TXT](BENCH/INTGLUE.TXT).
 
+#### On a real Pocket386
+
+The project owner ran the Preview 4 packages on a Pocket386 (a 386SX at 40 MHz without a coprocessor) and reported the speed each program showed:
+
+| Program | Package | Floating point engine before | Whole-number engine |
+|---|---|---:|---:|
+| PasTiny | `TP7TINY.ZIP` | 0.1 to 0.2 tokens/s | 0.6 to 0.7 tokens/s |
+| PasTinyMoE, 100 specialists | `SPEC100.ZIP` | 0.1 to 0.2 | 0.8 |
+| PasTinyAsm | `PASASM.ZIP` / `PASRES.ZIP` | 0.1 to 0.2 | 0.6 to 0.7 |
+| PasTiny for Windows 3.1, run under Windows 3.1 | `DELPHI1.ZIP` | 0.1 to 0.2 | 0.6 to 0.7 |
+| PasTiny, Free Pascal build | `TINYPAS.ZIP` | | reported no coprocessor; no speed recorded |
+
+So the real machine is four to six times faster than it was, close to the factor of six the emulator gave. The emulator's absolute speed was far too high, about 12 tokens a second at its 50,000-cycle setting against well under 1 on the machine, so its figures on this page are good for comparing engines and not for predicting a Pocket386. This is also the first run of the Delphi 1 program on real hardware: Windows 3.1 on the same Pocket386. These are figures read off the screen as reported; no logs from the machine are in the repository.
+
 PasTinyMoE and PasTinyAsm have the same engine. In the same emulator without a coprocessor, the 100-specialist program wrote its eleven check answers (210 letters) in 59.4 s of answering time against 389.8 s, and PasTinyAsm ran a two-request session from start to finish in 11.3 s against 64.4 s; both give the answers they gave before. PasTinyAsm has no floating point left anywhere, so Turbo Pascal's emulator is no longer part of it. The Delphi 1 port has it as well: its unit gives the 60 reference answers on the host with range and overflow checks on, and `TINY.EXE` (57,088 bytes) is rebuilt with Delphi 1, but it has still not been run under Windows 3.1, where its two new assembler routines would run for the first time. Not converted: the Free Pascal DOS build (`BIN/DOS`, `TINYPAS.ZIP`), which was not rebuilt.
 
 ### FPU disabled
@@ -123,7 +137,7 @@ These are **emulator comparisons, not physical Pocket386 timing predictions**. T
 
 [Raw CSV](BENCH/BENCH.CSV), [methodology](BENCH/README.TXT), [per-run logs and executable checksums](BENCH), and [chart generation script](BENCH/PLOT.PY) are included. SVG and PNG versions of both charts are available in `BENCH`; regenerate them with `python3 BENCH/PLOT.PY` after installing Matplotlib. Every benchmark asset and path component uses an 8.3 filename.
 
-The TP7 real-mode integer build also passes the separate five-question no-FPU benchmark (189 tokens, `FPU found: no`) using its built-in software floating point. No-FPU verification of the **FPC go32v2** build remains blocked in this emulator configuration: an independent program using stock FPC `Emu387` returned NaN with `fpu=false`, so FPC no-FPU timings are omitted. Physical Pocket386/Pentium, BP7 DPMI, 16-bit FPC, and Windows host builds remain unverified. See [REPORT.TXT](REPORT.TXT) for the earlier validation details and [test evidence](tests/evidence).
+The TP7 real-mode integer build also passes the separate five-question no-FPU benchmark (189 tokens, `FPU found: no`) using its built-in software floating point. No-FPU verification of the **FPC go32v2** build remains blocked in this emulator configuration: an independent program using stock FPC `Emu387` returned NaN with `fpu=false`, so FPC no-FPU timings are omitted. Pentium hardware, BP7 DPMI, 16-bit FPC, and Windows host builds remain unverified; for the Pocket386 see [the measurements above](#on-a-real-pocket386). See [REPORT.TXT](REPORT.TXT) for the earlier validation details and [test evidence](tests/evidence).
 
 ## Documentation and attribution
 
