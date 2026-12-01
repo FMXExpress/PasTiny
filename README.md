@@ -111,10 +111,10 @@ The project owner ran the Preview 4 packages on a Pocket386 (a 386SX at 40 MHz w
 | PasTiny | `TP7TINY.ZIP` | 0.1 to 0.2 tokens/s | 0.6 to 0.7 tokens/s |
 | PasTinyMoE, 100 specialists | `SPEC100.ZIP` | 0.1 to 0.2 | 0.8 |
 | PasTinyAsm | `PASASM.ZIP` / `PASRES.ZIP` | 0.1 to 0.2 | 0.6 to 0.7 |
-| PasTiny for Windows 3.1 | `DELPHI1.ZIP` | 0.1 to 0.2 | 0.6 to 0.7 |
+| PasTiny for Windows 3.1, run under Windows 3.1 | `DELPHI1.ZIP` | 0.1 to 0.2 | 0.6 to 0.7 |
 | PasTiny, Free Pascal build | `TINYPAS.ZIP` | | reported no coprocessor; no speed recorded |
 
-So the real machine is four to six times faster than it was, close to the factor of six the emulator gave. The emulator's absolute speed was far too high, about 12 tokens a second at its 50,000-cycle setting against well under 1 on the machine, so its figures on this page are good for comparing engines and not for predicting a Pocket386. This is also the first run of the Delphi 1 program under Windows on real hardware. These are figures read off the screen as reported; no logs from the machine are in the repository.
+So the real machine is four to six times faster than it was, close to the factor of six the emulator gave. The emulator's absolute speed was far too high, about 12 tokens a second at its 50,000-cycle setting against well under 1 on the machine, so its figures on this page are good for comparing engines and not for predicting a Pocket386. This is also the first run of the Delphi 1 program on real hardware: Windows 3.1 on the same Pocket386. These are figures read off the screen as reported; no logs from the machine are in the repository.
 
 PasTinyMoE and PasTinyAsm have the same engine. In the same emulator without a coprocessor, the 100-specialist program wrote its eleven check answers (210 letters) in 59.4 s of answering time against 389.8 s, and PasTinyAsm ran a two-request session from start to finish in 11.3 s against 64.4 s; both give the answers they gave before. PasTinyAsm has no floating point left anywhere, so Turbo Pascal's emulator is no longer part of it. The Delphi 1 port has it as well: its unit gives the 60 reference answers on the host with range and overflow checks on, and `TINY.EXE` (57,088 bytes) is rebuilt with Delphi 1, but it has still not been run under Windows 3.1, where its two new assembler routines would run for the first time. Not converted: the Free Pascal DOS build (`BIN/DOS`, `TINYPAS.ZIP`), which was not rebuilt.
 

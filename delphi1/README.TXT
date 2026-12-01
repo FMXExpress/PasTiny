@@ -85,7 +85,7 @@ What was tested (on a modern Linux PC)
     Version 8.0) compiles and links the whole program without errors
     under a DOS emulator; TINY.EXE comes to 57,088 bytes.
   - Run on a real machine by the project owner: TINY.EXE works under
-    Windows on a Pocket386 (386SX-40, no coprocessor) at 0.6 to 0.7
+    Windows 3.1 on a Pocket386 (386SX-40, no coprocessor) at 0.6 to 0.7
     letters a second, against 0.1 to 0.2 with the earlier engine. No
     log of that run is kept here.
 

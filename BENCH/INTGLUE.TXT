@@ -52,5 +52,5 @@ project owner from the speed each program shows; no logs kept
   PasTiny (TP7TINY)       0.1-0.2 tokens/s        0.6-0.7 tokens/s
   PasTinyMoE (SPEC100)    0.1-0.2                 0.8
   PasTinyAsm              0.1-0.2                 0.6-0.7
-  Delphi 1, Windows       0.1-0.2                 0.6-0.7
+  Delphi 1, Windows 3.1   0.1-0.2                 0.6-0.7
   Free Pascal (TINYPAS)   reported no coprocessor; no speed recorded
