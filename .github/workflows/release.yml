@@ -9,11 +9,11 @@ on:
       tag:
         description: Tag to create for the release
         required: true
-        default: v2.1p.3-preview
+        default: v2.1p.4-preview
       title:
         description: Release title
         required: true
-        default: "PasTiny 2.1P Preview 4: the whole-number engine"
+        default: "PasTiny 2.1P Preview 5: Free Pascal without a coprocessor"
 permissions:
   contents: write
 jobs:

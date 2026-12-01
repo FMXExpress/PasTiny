@@ -46,6 +46,12 @@ THE OTHER TWO PROGRAMS, FPU DISABLED (OFF.CON)
 
 These are emulator comparisons, not physical Pocket386 measurements.
 
+WITH NO FLOATING POINT LEFT IN THE PROGRAM (engine, monitor, clock,
+printout), FPU DISABLED (OFF.CON), TINY /BENCH, five questions, 189 tokens
+    Free Pascal go32v2, rebuilt run-time library   14.111 tokens/second
+    Turbo Pascal 7                                 12.317
+  The Free Pascal program ran with no emulator file present.
+
 ON A REAL POCKET386 (386SX-40, no coprocessor), as reported by the
 project owner from the speed each program shows; no logs kept
                           floating point engine   whole-number engine
