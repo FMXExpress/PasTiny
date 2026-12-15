@@ -2,6 +2,10 @@
 
 A four-channel MOD tracker where you type what the drums and the bass should do, and a small network writes the beat. It builds for DOS on a 386 with Free Pascal, and the same source is a Delphi 1 project for Windows 3.1.
 
+![The tracker with a pattern of the acid Silent Night](docs/tracker.png)
+
+The picture is the tracker's own 80 x 25 screen, written out by the `screen` command of a script on the Linux build and drawn with a modern font; on a VGA card the letters are the card's.
+
 ```
 > make a fast techno beat with no hats and a fill
 =TECHNO:T160:-H:!FILL
@@ -42,7 +46,7 @@ You can also type a line of the beat language directly, and the network is not a
 
 Channels 1 to 3 are the kick, the other drums, and the bass; channel 4 is free for a tune. A pattern is 64 rows, four bars. The nine samples (kick, snare, clap, two hats, bass, lead, two acid sounds) are computed at start, so there are no sample files. Songs are saved as standard `M.K.` modules and can be written out as WAV.
 
-Commands on the typing line (Enter opens it): `save`, `load`, `wav`, `new`, `clear`, `play`, `play song`, `stop`, `pattern N`, `order 0 0 1 2`, `copy N`, `bar N`, `bar all`, `rate N`, `title`, `show`, `help`, `quit`, and two for notes:
+Commands on the typing line (Enter opens it): `save`, `load`, `wav`, `new`, `clear`, `play`, `play song`, `stop`, `pattern N`, `order 0 0 1 2`, `copy N`, `bar N`, `bar all`, `rate N`, `title`, `show`, `row N`, `screen NAME`, `help`, `quit`, and two for notes:
 
 ```
 melody e3 . e3 . e3 . . .          a note every 2 rows of channel 4

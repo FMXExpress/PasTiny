@@ -36,6 +36,7 @@ var
  CurPat,CurRow,CurChan,CurField,Octave,CurSmp,CurOrder:Integer;
  FromBar,ToBar:Integer;                (* where a beat is laid: bars 0..3 of the pattern *)
  Input,Answer,FileName:String;
+ Kept,KeptLine:String;                          (* in a script: the answer before this one *)
  Prompting,Quit,HaveSound,Scripted,Dirty:Boolean;
  SeenRow,SeenPat:Integer;
 
@@ -136,7 +137,7 @@ begin
  else S:='Tempo as before';
  PutAt(PANEL,6,S,A_TEXT);
  PutAt(PANEL,7,'Octave '+Chr(48+Octave)+'   Sample '+Hex2(CurSmp),A_TEXT);
- for I:=1 to 8 do begin
+ for I:=1 to 9 do begin
   if I=CurSmp then A:=A_BEAT else A:=A_DIM;
   if Song.Smp[I].Len>0 then PutAt(PANEL,8+I,Hex2(I)+' '+Song.Smp[I].Name,A)
  end;
@@ -149,7 +150,7 @@ begin
  PutPad(1,23,80,'> '+S,A_BEAT);
  PutPad(1,24,80,Copy(Answer,1,80),A_ANSWER);
  if Prompting then S:=' Enter: do it   Esc: back to the pattern   type a request, a command or a line'
- else S:=' F1 help F2 save F3 load F5 song F6 pattern F8 stop  Enter ask for a beat  F10 quit';
+ else S:=' F1 help F2 save F3 load F5 song F6 pattern F8 stop  Enter ask a beat  F10 quit';
  PutPad(1,25,80,S,A_KEYS);
  if Prompting then begin
   I:=Length(Input); if I>76 then I:=76;
@@ -425,6 +426,11 @@ begin
  else if W='melody' then Melody(Rest)
  else if (W='acid') and AcidLine(Rest) then Acid(Rest)
  else if (W='show') and (Rest='') then begin if Scripted then Listing end
+ else if (W='row') and IsNumber(Rest,V) and (V>=0) and (V<T_ROWS) then CurRow:=V
+ else if (W='screen') and (Rest<>'') then begin
+  (* the picture a script leaves: the screen as it would be, as 4000 bytes *)
+  Answer:=Kept; Input:=KeptLine; Draw; Input:=''; SaveScreen(WithExt(Rest,'.BIN')); Say('the screen is in '+WithExt(Rest,'.BIN'))
+ end
  else begin
   (* a line of the beat language as it stands, or a request for the expert *)
   Line:=Upper(S);
@@ -537,7 +543,7 @@ var S:String;
 begin
  CurPat:=0; CurRow:=0; CurChan:=0; CurField:=0; Octave:=2; CurSmp:=K_LEAD; CurOrder:=0;
  FromBar:=0; ToBar:=3; Input:=''; FileName:='SONG.MOD'; Prompting:=False; Quit:=False; Dirty:=True;
- Scripted:=not Interactive;
+ Scripted:=not Interactive; Kept:=''; KeptLine:='';
  if not LoadBank(HomeDir+'BEATS.TXT') and not LoadBank('BEATS.TXT') then begin
   Fatal('BEATS.TXT, the beat bank, is missing or has a line that is not a pattern.')
  end;
@@ -551,7 +557,7 @@ begin
    ReadLn(S);
    if (S<>'') and (S[1]<>';') then begin
     Answer:=''; WriteLn('> ',S); Command(S);
-    if Answer<>'' then WriteLn(Answer)
+    if Answer<>'' then begin WriteLn(Answer); Kept:=Answer; KeptLine:=S end
    end
   end
  end else begin
