@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for the PasTinyTrk beat language and its expert.
 
-  python3 tests/test_beat.py                 the language: BEATLANG.PAS against gen_beat.py
+  python3 tests/test_beat.py                 the language and the tracker core against gen_beat.py
   python3 tests/test_beat.py --model         also score BEAT.BIN in the integer engine
   python3 tests/test_beat.py --model --show  and list what went wrong
 
@@ -82,8 +82,136 @@ def model(show):
                   % (title, right, refused, wrong, second))
 
 
+def tracker():
+    """Beat lines through LayBeat, SaveMod, LoadMod and the mixer."""
+    import struct
+    exe = build('tests/TRKTEST.PAS'); r = random.Random(41); fails = 0
+    lines = [g.make(r, 'seen')[1] for _ in range(24)] + ['=FUNK:!FILL', '=TRANCE:S/8+4:H/2', '=DISCO:T200:-B']
+    mod, mod2, wav = tmp / 'T.MOD', tmp / 'T2.MOD', tmp / 'T.WAV'
+    out = run(exe, lines, 'BEATS.TXT', str(mod), str(mod2), str(wav), '22050')
+    if out != ['ok']:
+        print('TRKTEST', out); return 1
+    data = mod.read_bytes()
+    if data != mod2.read_bytes() or data[1080:1084] != b'M.K.':
+        fails += 1; print('MODULE not the same after loading and saving again')
+    periods = [856,808,762,720,678,640,604,570,538,508,480,453,428,404,381,360,339,320,302,285,269,254,240,226,
+               214,202,190,180,170,160,151,143,135,127,120,113]
+    names = [n + o for o in '123' for n in ('C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B')]
+    for n, line in enumerate(lines):
+        gr = g.grid(line); plain = g.grid(line.replace(':!FILL', '')) if '!FILL' in line else gr
+        for row in range(64):
+            bar, s = divmod(row, 16); use = gr if bar == 3 else plain
+            cell = lambda k: (use.get(k) or [''] * 16)[s]
+            want = [(1, 25) if cell('K') else (0, 0),
+                    (2, 25) if cell('S') else (3, 25) if cell('C') else (5, 25) if cell('O') else
+                    (4, 25) if cell('H') else (0, 0),
+                    (6, names.index(cell('B')) + 1) if cell('B') else (0, 0), (0, 0)]
+            for c in range(4):
+                b = data[1084 + n * 1024 + row * 16 + c * 4:][:4]
+                smp = (b[0] & 0xF0) | (b[2] >> 4); per = (b[0] & 15) * 256 + b[1]
+                got = (smp, periods.index(per) + 1 if per else 0)
+                if got != want[c]:
+                    fails += 1; print('ROWS', line, 'row', row, 'channel', c, got, want[c])
+                if row == 0 and c == 0 and gr['T'] and (b[2] & 15, b[3]) != (15, gr['T']):
+                    fails += 1; print('TEMPO', line, b[2] & 15, b[3])
+    w = wav.read_bytes(); body = w[44:]
+    # every pattern is 64 rows of 6 ticks, a tick is rate * 5 / (tempo * 2) bytes
+    tempo = 125; want = 0
+    for line in lines:
+        tempo = g.grid(line)['T'] or tempo; want += 64 * 6 * (22050 * 5 // (tempo * 2))
+    if w[:4] != b'RIFF' or abs(len(body) - want) > 1024 or struct.unpack('<I', w[40:44])[0] != len(body):
+        fails += 1; print('WAV length', len(body), 'wanted', want)
+    if max(body) - min(body) < 100 or abs(sum(body) / len(body) - 128) > 4:
+        fails += 1; print('WAV is too quiet or off centre', min(body), max(body), sum(body) / len(body))
+    print('tracker: %d beats laid into patterns, saved, loaded and rendered (%.0f s of sound), %d failures'
+          % (len(lines), len(body) / 22050, fails))
+    return fails
+
+
+def script():
+    """The tracker run from a script, without the expert: commands, lines, melody, files."""
+    import shutil
+    exe = build('TRACKER.PAS'); shutil.copy(root / 'BEATS.TXT', tmp / 'BEATS.TXT')
+    lines = ['=HOUSE:T128', 'show', 'bar 4', 'S@14,@15', 'bar all', 'melody e3 . e3 . e3 . . .', 'show', 'pattern 1',
+             'K/4:H/2', 'melody every 4 from 32 c3 d3 x9', 'order 0 1 0', 'copy 2', 'save S1', 'new', 'show', 'load S1',
+             'show', 'pattern 2', 'show', 'wav S1', 'make a house beat', 'K/99', 'quit', 'not reached']
+    out = subprocess.run([str(exe)], input='\n'.join(lines) + '\n', capture_output=True, text=True, cwd=tmp).stdout
+    want = """> =HOUSE:T128
+=HOUSE:T128
+> show
+  pattern 0 tempo 128
+  1 K...K...K...K...K...K...K...K...K...K...K...K...K...K...K...K...
+  2 ..H.S.H...H.S.H...H.S.H...H.S.H...H.S.H...H.S.H...H.S.H...H.S.H.
+  3 ..B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B.
+  4 ................................................................
+> bar 4
+beats go into bar 4
+> S@14,@15
+S@14,@15
+> bar all
+beats go into all four bars
+> melody e3 . e3 . e3 . . .
+melody: 3 notes in pattern 0
+> show
+  pattern 0 tempo 128
+  1 K...K...K...K...K...K...K...K...K...K...K...K...K...K...K...K...
+  2 ..H.S.H...H.S.H...H.S.H...H.S.H...H.S.H...H.S.H...H...H...H...SS
+  3 ..B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B.
+  4 L...L...L.......................................................
+> pattern 1
+pattern 1
+> K/4:H/2
+K/4:H/2
+> melody every 4 from 32 c3 d3 x9
+"x9" is not a note: c1 to b3, or . for nothing
+> order 0 1 0
+order 0 1 0
+> copy 2
+pattern 1 copied to 2
+> save S1
+saved S1.MOD
+> new
+a new song
+> show
+  pattern 0 tempo 0
+  1 ................................................................
+  2 ................................................................
+  3 ................................................................
+  4 ................................................................
+> load S1
+loaded S1.MOD
+> show
+  pattern 0 tempo 128
+  1 K...K...K...K...K...K...K...K...K...K...K...K...K...K...K...K...
+  2 ..H.S.H...H.S.H...H.S.H...H.S.H...H.S.H...H.S.H...H...H...H...SS
+  3 ..B...B...B...B...B...B...B...B...B...B...B...B...B...B...B...B.
+  4 L...L...L.......................................................
+> pattern 2
+pattern 2
+> show
+  pattern 2 tempo 0
+  1 K...K...K...K...K...K...K...K...K...K...K...K...K...K...K...K...
+  2 H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.
+  3 ................................................................
+  4 ................................L...L...........................
+> wav S1
+wrote S1.WAV
+> make a house beat
+the beat expert BEAT.BIN is not there; type a line such as =HOUSE:T120
+> K/99
+the beat expert BEAT.BIN is not there; type a line such as =HOUSE:T120
+> quit
+"""
+    ok = out == want and (tmp / 'S1.WAV').stat().st_size > 100000
+    if not ok:
+        import difflib
+        print('\n'.join(difflib.unified_diff(want.splitlines(), out.splitlines(), 'wanted', 'got', lineterm='')))
+    print('script: a session of %d lines without the expert, %d failures' % (len(lines), 0 if ok else 1))
+    return 0 if ok else 1
+
+
 if __name__ == '__main__':
-    bad = language()
+    bad = language() + tracker() + script()
     if '--model' in sys.argv:
         model('--show' in sys.argv)
     sys.exit(1 if bad else 0)

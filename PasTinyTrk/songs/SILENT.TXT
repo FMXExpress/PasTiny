@@ -1,0 +1,80 @@
+; Silent Night (F. X. Gruber, 1818, public domain) as acid.
+;   TRACKER < songs\SILENT.TXT        writes SILENT.MOD and SILENT.WAV
+; The tune is in three; here every bar of it is stretched to a bar of four,
+; so that it sits on the sixteen steps of a beat.  The drums are asked of
+; the beat expert in plain words, the 303 line is typed with the acid command.
+title silent night acid
+
+; 0  intro and ending: the acid line over hats and claps
+pattern 0
+acid beat at 122 bpm with no kick
+bar all
+acid c2! - - c3~ - - c2~ - c2 c2 c3! - a#2~ - g2~ -
+bar all
+
+; 1  silent night, holy night
+pattern 1
+make an acid beat at 122 bpm
+bar all
+acid c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar all
+melody g2 . . a2 g2 . . . e2 . . . . . . . g2 . . a2 g2 . . . e2 . . . . . . .
+
+; 2  all is calm, all is bright
+pattern 2
+make an acid beat at 122 bpm
+bar all
+acid c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar 1
+acid down 5 c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar 2
+acid down 5 c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar all
+melody d3 . . . d3 . . . b2 . . . . . . . c3 . . . c3 . . . g2 . . . . . . .
+
+; 3  round yon virgin ... / holy infant ...   (played twice)
+pattern 3
+make an acid beat at 122 bpm
+bar all
+acid c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar 1
+acid up 5 c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar 2
+acid up 5 c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar all
+melody a2 . . . a2 . . . c3 . . b2 a2 . . . g2 . . a2 g2 . . . e2 . . . . . . .
+
+; 5  sleep in heavenly peace
+pattern 5
+make an acid beat at 122 bpm with a fill
+bar all
+acid c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar 1
+acid down 5 c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar 2
+acid down 5 c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar all
+melody d3 . . . d3 . . . f3 . . d3 b2 . . . c3 . . . . . . . e3 . . . . . . .
+
+; 6  sleep in heavenly peace
+pattern 6
+make an acid beat at 122 bpm with a fill
+bar all
+acid c2 . c2 c3! . c2 . c2! c2 . c3~ c2~ . c2 a#2! g2~
+bar 2
+acid down 5 c2 . c2 c3! . c2 . c2! c2 . c3~ c2~ . c2 a#2! g2~
+bar all
+melody c3 . . g2 . . e2 . g2 . . f2 d2 . . . c2 . . . . . . . c2 . . . . . . .
+
+; 7  breakdown: long slides and the first line, no kick
+pattern 7
+acid beat at 122 bpm with no kick
+bar all
+acid c2! - - c3~ - - c2~ - c2 c2 c3! - a#2~ - g2~ -
+bar all
+melody g2 . . a2 g2 . . . e2 . . . . . . . g2 . . a2 g2 . . . e2 . . . . . . .
+
+order 0 1 2 3 3 5 6 7 1 2 3 3 5 6 0
+save SILENT
+wav SILENT
+quit

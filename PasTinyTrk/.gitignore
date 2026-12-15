@@ -3,3 +3,7 @@ BEATHOST
 *.ppu
 __pycache__/
 training/TRAIN.LOG
+TRACKER
+*.WAV
+/*.MOD
+SCREEN.BIN

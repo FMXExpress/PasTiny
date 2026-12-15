@@ -1,0 +1,100 @@
+# PasTinyTrk
+
+A four-channel MOD tracker where you type what the drums and the bass should do, and a small network writes the beat. It builds for DOS on a 386 with Free Pascal, and the same source is a Delphi 1 project for Windows 3.1.
+
+```
+> make a fast techno beat with no hats and a fill
+=TECHNO:T160:-H:!FILL
+> kick every 4 and snare on beats 2 and 4
+K/4:S@4,@12
+> bass c2 on the offbeats
+BC2/4+2
+```
+
+The second line of each pair is what the network wrote. The tracker compiles it, checks it against the request, and lays it into the pattern.
+
+## How a sentence becomes a beat
+
+The patterns themselves are not in the network. They are a table, `BEATS.TXT`, one line a style:
+
+```
+HOUSE T125:K/4:S/8+4:H/4+2:BC2/4+2 house, four on the floor
+ACID T126:K/4:C/8+4:H/2:O/4+2 acid, 303
+```
+
+The network (`BEAT.BIN`, a PasTinyAsm expert, whole numbers only) reads the request and writes one short line of the beat language: which pattern to start from, and what to change.
+
+| Item | Meaning |
+|---|---|
+| `=NAME` | start from a pattern of `BEATS.TXT` |
+| `T138` | tempo, 60 to 220 |
+| `K` `S` `C` `H` `O` + hits | kick, snare, clap, closed hat, open hat |
+| `B` + notes and hits | bass, notes `C1` to `B3` |
+| `/4`, `/4+2`, `@6` | every 4 steps, every 4 from step 2, on step 6 (a bar is 16 steps, 0 to 15) |
+| `-H` | take that track out |
+| `!HALF`, `!FILL` | half time; a fill in the last bar |
+
+While the network writes, a guide lets it write only lines the language allows, only pattern names the request has a word for, and only tempos the request gives. The finished line is then checked: a style named must be used, a number typed must appear, a track named must be touched, and nothing may be in the line that the request did not speak of. A line that fails is tried a second way and then refused. Because the names come from the table, a new line in `BEATS.TXT` works without training; `ACID` was added that way.
+
+You can also type a line of the beat language directly, and the network is not asked.
+
+## The tracker
+
+Channels 1 to 3 are the kick, the other drums, and the bass; channel 4 is free for a tune. A pattern is 64 rows, four bars. The nine samples (kick, snare, clap, two hats, bass, lead, two acid sounds) are computed at start, so there are no sample files. Songs are saved as standard `M.K.` modules and can be written out as WAV.
+
+Commands on the typing line (Enter opens it): `save`, `load`, `wav`, `new`, `clear`, `play`, `play song`, `stop`, `pattern N`, `order 0 0 1 2`, `copy N`, `bar N`, `bar all`, `rate N`, `title`, `show`, `help`, `quit`, and two for notes:
+
+```
+melody e3 . e3 . e3 . . .          a note every 2 rows of channel 4
+acid c2 c2! c3~ . c2 g2!           a 303 line on channel 3, a note a row
+```
+
+In an acid line `!` is an accent, `~` a slide from the note before, `.` a rest and `-` a held row; `up 5` or `down 5` before the notes moves the riff to another chord, and the notes repeat until the bars are full.
+
+With input from a file the tracker runs as a script, which is how the songs in `songs/` are made:
+
+```
+TRACKER < songs\XMASACID.TXT
+```
+
+| Script | What it is |
+|---|---|
+| `songs/XMAS.TXT` | Jingle Bells as trance |
+| `songs/XMASACID.TXT` | Jingle Bells with an acid line |
+| `songs/SILENT.TXT` | Silent Night as acid, each bar of three stretched to a bar of four |
+
+The network writes the drums and bass of one pattern at a time. The tunes and acid lines are typed as notes, and the order of the patterns is typed too. One sentence does not make a whole song.
+
+## Building
+
+| Target | Command |
+|---|---|
+| DOS, 386 (go32v2) | `ppcross386 -Tgo32v2 -Mtp -O2 -Cp80386 -Fu..\PasTinyAsm TRACKER.PAS` |
+| Windows 3.1, Delphi 1 | `DCC /B /U..\DELPHI1 TRKWIN.DPR` |
+| Linux, for scripts and tests | `fpc -Mtp -Fu../PasTinyAsm TRACKER.PAS` |
+
+Keep `BEAT.BIN` and `BEATS.TXT` beside the program. The DOS build needs `CWSDPMI.EXE`.
+
+## What has been checked, and what has not
+
+Run `python3 tests/test_beat.py` for the first three rows, and add `--model` for the network scores.
+
+| Check | Result |
+|---|---|
+| Beat language, Pascal against a Python reference | 5,642 valid lines mean the same, 38 invalid lines refused |
+| Lay, save, reload, render | 27 beats, resaved file identical |
+| Scripted session without the network | 24 lines, no failures |
+| DOS build under DOSBox-X (386) against the Linux build | `XMASACID.MOD` and `XMASACID.WAV` byte-identical |
+| Windows build | every unit compiles with Free Pascal's Win16 compiler; not linked, not run |
+
+Not checked:
+
+- Nobody has listened to the sound. The songs were measured (length, level, clipping, pitch of the notes), not heard.
+- The Sound Blaster code has not played a note. One attempt to drive the interactive DOS screen under DOSBox-X hung and was stopped; the cause is not known.
+- The Windows `waveOut` code has not run, and the project has not been compiled with Delphi 1 itself. `tests/fpcwin/MMSYSTEM.PAS` is a stand-in written from memory for the Free Pascal check.
+- The stock go32v2 run-time library uses the coprocessor for some memory moves. For a 386 without one, rebuild it the way PasTinyAsm does.
+- Nothing has run on real hardware.
+
+## Training
+
+`training/gen_beat.py` makes requests and answers from `BEATS.TXT`; `training/train_beat.py START OUT [STEPS]` fine-tunes `PasTinyMoE/TINY.BIN` with PyTorch and writes a `BEAT.BIN` the integer engine reads.

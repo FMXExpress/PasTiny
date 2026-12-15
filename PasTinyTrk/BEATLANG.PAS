@@ -27,16 +27,20 @@ unit BEATLANG;
 {$IFDEF FPC}{$MODE TP}{$ENDIF}
 interface
 const
- BL_STEPS=16; BL_TRACKS=6; BL_MAXBANK=64;
+ BL_STEPS=16; BL_TRACKS=6; BL_MAXBANK=48;
  BL_KICK=0; BL_SNARE=1; BL_CLAP=2; BL_HAT=3; BL_OPEN=4; BL_BASS=5;
  TrackLetters:String[BL_TRACKS]='KSCHOB';
 type
  TBody=String[80];
+ TRow=array[0..BL_STEPS-1] of Byte;
  TBeat=record
   Tempo:Integer;                                (* 0: not said *)
   Touched:array[0..BL_TRACKS-1] of Boolean;     (* the line set or removed this track *)
   (* 0 nothing; drums 1 a hit; bass 1..36, semitones from C1 plus one *)
-  Cell:array[0..BL_TRACKS-1,0..BL_STEPS-1] of Byte
+  Cell:array[0..BL_TRACKS-1] of TRow;
+  (* !FILL: the snare of Cell has the fill; Plain is the snare without it,
+     for the bars of a pattern that come before the last *)
+  Fill:Boolean; Plain:TRow
  end;
  (* Words: what a request calls the pattern, cleaned, with commas between *)
  TBankEntry=record Name:String[12]; Line:String[100]; Words:String[60] end;
@@ -291,7 +295,8 @@ end;
 (* The tracks while a line is applied: their hits as text, as written, so
    that !HALF and !FILL see what the bank or the line said. *)
 type TWork=record Tempo:Integer; Has,Touched:array[0..BL_TRACKS-1] of Boolean;
- Body:array[0..BL_TRACKS-1] of TBody end;
+ Body:array[0..BL_TRACKS-1] of TBody;
+ FillAt:Integer end;        (* the length of the snare's hits before a fill was added, or -1 *)
 
 function ApplyItems(S:String; var W:TWork; Depth:Integer):Boolean;
 var P,J,T:Integer; It:String; V,Code:Integer;
@@ -305,24 +310,29 @@ begin
    '=': begin
          J:=FindStyle(Copy(It,2,255));
          if (J=0) or (Depth>0) then Exit;
-         W.Tempo:=0;
+         W.Tempo:=0; W.FillAt:=-1;
          for T:=0 to BL_TRACKS-1 do begin W.Has[T]:=False; W.Touched[T]:=True; W.Body[T]:='' end;
          if not ApplyItems(Bank[J].Line,W,1) then Exit
         end;
    'T': begin Val(Copy(It,2,255),V,Code); if Code<>0 then Exit; W.Tempo:=V end;
-   '-': begin T:=TrackOf(It[2]); if T<0 then Exit; W.Has[T]:=False; W.Body[T]:=''; W.Touched[T]:=True end;
+   '-': begin
+         T:=TrackOf(It[2]); if T<0 then Exit; W.Has[T]:=False; W.Body[T]:=''; W.Touched[T]:=True;
+         if T=BL_SNARE then W.FillAt:=-1
+        end;
    '!': if It='!HALF' then begin
          for T:=BL_SNARE to BL_CLAP do if W.Has[T] and (W.Body[T]='/8+4') then begin
           W.Body[T]:='/16+8'; W.Touched[T]:=True
          end
         end else if It='!FILL' then begin
+         if W.FillAt<0 then W.FillAt:=Length(W.Body[BL_SNARE]);
          if W.Has[BL_SNARE] then W.Body[BL_SNARE]:=W.Body[BL_SNARE]+',@14,@15'
          else begin W.Has[BL_SNARE]:=True; W.Body[BL_SNARE]:='@14,@15' end;
          W.Touched[BL_SNARE]:=True
         end else Exit;
    else begin
     T:=TrackOf(It[1]); if T<0 then Exit;
-    W.Has[T]:=True; W.Body[T]:=Copy(It,2,255); W.Touched[T]:=True
+    W.Has[T]:=True; W.Body[T]:=Copy(It,2,255); W.Touched[T]:=True;
+    if T=BL_SNARE then W.FillAt:=-1
    end
   end
  until P=0;
@@ -338,7 +348,7 @@ begin
 end;
 
 (* The hits of one track into its 16 cells. *)
-procedure Lay(Body:TBody; Bass:Boolean; var Beat:TBeat; T:Integer);
+procedure Lay(Body:TBody; Bass:Boolean; var Row:TRow);
 const Semi:array['A'..'G'] of Byte=(9,11,0,2,4,5,7);
 var I,P,O,S:Integer; Mark:Byte; Str:String;
 begin
@@ -351,12 +361,12 @@ begin
    Mark:=Mark+(Ord(Str[I])-49)*12+1; Inc(I)
   end;
   if Str[I]='@' then begin
-   Inc(I); S:=NumAt(Str,I); if S<BL_STEPS then Beat.Cell[T,S]:=Mark
+   Inc(I); S:=NumAt(Str,I); if S<BL_STEPS then Row[S]:=Mark
   end else begin
    Inc(I); P:=NumAt(Str,I); O:=0;
    if (I<=Length(Str)) and (Str[I]='+') then begin Inc(I); O:=NumAt(Str,I) end;
    S:=O;
-   if P>0 then while S<BL_STEPS do begin Beat.Cell[T,S]:=Mark; Inc(S,P) end
+   if P>0 then while S<BL_STEPS do begin Row[S]:=Mark; Inc(S,P) end
   end;
   Inc(I)                                                  (* the comma *)
  end
@@ -368,14 +378,15 @@ begin
  Compile:=False; FillChar(Beat,SizeOf(Beat),0);
  Keep:=GuideRequest; GuideRequest:=''; T:=LineOf(Line,True); GuideRequest:=Keep;
  if T<>2 then Exit;
- W.Tempo:=0;
+ W.Tempo:=0; W.FillAt:=-1;
  for T:=0 to BL_TRACKS-1 do begin W.Has[T]:=False; W.Touched[T]:=False; W.Body[T]:='' end;
  if not ApplyItems(Line,W,0) then Exit;
  Beat.Tempo:=W.Tempo;
  for T:=0 to BL_TRACKS-1 do begin
   Beat.Touched[T]:=W.Touched[T];
-  if W.Has[T] then Lay(W.Body[T],T=BL_BASS,Beat,T)
+  if W.Has[T] then Lay(W.Body[T],T=BL_BASS,Beat.Cell[T])
  end;
+ if W.FillAt>=0 then begin Beat.Fill:=True; Lay(Copy(W.Body[BL_SNARE],1,W.FillAt),False,Beat.Plain) end;
  Compile:=True
 end;
 
@@ -390,9 +401,9 @@ var S:Integer; R:String;
 begin
  R:='';
  for S:=0 to BL_STEPS-1 do
-  if Beat.Cell[Track,S]=0 then R:=R+'.'
+  if Beat.Cell[Track][S]=0 then R:=R+'.'
   else if Track<>BL_BASS then R:=R+'x'
-  else begin if R<>'' then R:=R+' '; R:=R+NoteName(Beat.Cell[Track,S])+'@'+Chr(48+S div 10)+Chr(48+S mod 10) end;
+  else begin if R<>'' then R:=R+' '; R:=R+NoteName(Beat.Cell[Track][S])+'@'+Chr(48+S div 10)+Chr(48+S mod 10) end;
  TrackText:=R
 end;
 
@@ -480,6 +491,28 @@ begin
    end
   end;
   Prev:=W
+ end;
+ (* and the other way round: what the line does must be something the
+    request speaks of, so that a request about nothing the tracker knows
+    is not answered with a beat *)
+ S:=Line+':';
+ while S<>'' do begin
+  P:=Pos(':',S); W:=Copy(S,1,P-1); Delete(S,1,P);
+  Found:=True;
+  if W='!FILL' then Found:=HasWord(Request,'fill')
+  else if W='!HALF' then Found:=(Pos('half',Request)>0)
+  else if (W[1]<>'=') and (W[1]<>'T') then begin
+   if W[1]='-' then K:=TrackOf(W[2]) else K:=TrackOf(W[1]);
+   case K of
+    BL_KICK: Found:=(Pos('kick',Request)>0) or HasWord(Request,'floor');
+    BL_SNARE: Found:=Pos('snare',Request)>0;
+    BL_CLAP: Found:=Pos('clap',Request)>0;
+    BL_HAT: Found:=Pos('hat',Request)>0;
+    BL_OPEN: Found:=Pos('open',Request)>0;
+    BL_BASS: Found:=(Pos('bass',Request)>0) or (Pos('drums',Request)>0)
+   end
+  end;
+  if not Found then begin Why:='nothing was said about '+W; Exit end
  end;
  for K:=0 to BL_TRACKS-1 do if Need[K] then begin
   S:=TrackLetters[K+1];
