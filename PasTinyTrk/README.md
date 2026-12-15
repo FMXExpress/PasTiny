@@ -132,6 +132,18 @@ Not checked:
 - The stock go32v2 run-time library uses the coprocessor for some memory moves. For a 386 without one, rebuild it the way PasTinyAsm does.
 - Nothing has run on real hardware.
 
+## How well the network reads
+
+`BEAT.BIN` is the checkpoint at step 6,000 of a run planned for 8,000, stopped there because the score on new wordings had stopped rising. Scored in the integer engine, 300 requests a set, with the guide and the checks on:
+
+| Requests | Right | Refused | Wrong but accepted |
+|---|---|---|---|
+| Styles, changes and wordings it was trained on | 293 | 4 | 3 |
+| Pairs of style and change held out of training | 300 | 0 | 0 |
+| Wordings never trained on | 195 | 62 | 43 |
+
+Without the guide the third row is 185 right, 76 refused, 39 wrong. So it combines what it knows, and it recalls wordings more than it reads them: say a thing the way the generator does (`training/gen_beat.py`) and it is nearly always right; say it another way and about one answer in seven is a wrong beat that passes the checks.
+
 ## Training
 
 `training/gen_beat.py` makes requests and answers from `BEATS.TXT`; `training/train_beat.py START OUT [STEPS]` fine-tunes `PasTinyMoE/TINY.BIN` with PyTorch and writes a `BEAT.BIN` the integer engine reads.
