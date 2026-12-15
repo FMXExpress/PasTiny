@@ -19,7 +19,9 @@ unit TRKKIT;
    clap, then the open hat.  A seventh sample, a lead, is for the melody.  Two more, plain
    and accented, are an acid line, which takes the bass channel.
 
-   Only the tracks the beat line touched are rewritten, so "no hats" or
+   Only the tracks the beat line touched are rewritten, and a hit that an
+   earlier line laid keeps a shared step it would have won, so a beat can
+   be built a line at a time, and "no hats" or
    "kick every 3" changes one thing in a pattern and leaves the rest.
 
    Dialect: Turbo Pascal 7, Delphi 1 and Free Pascal in TP mode. *)
@@ -171,6 +173,7 @@ end;
 
 function LayBeat(var Beat:TBeat; Pat,FromBar,ToBar:Integer):Boolean;
 const Turn:array[0..BL_TRACKS-1] of Byte=(BL_KICK,BL_HAT,BL_OPEN,BL_CLAP,BL_SNARE,BL_BASS);
+ Rank:array[0..31] of Byte=(0,0,4,3,1,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0);   (* by sample *)
 var P:PPattern; K,T,Bar,S,R,C:Integer; V,Smp:Byte;
 begin
  LayBeat:=False; P:=Pattern(Pat); if P=nil then Exit;
@@ -188,6 +191,9 @@ begin
   if Beat.Touched[T] then for Bar:=FromBar to ToBar do for S:=0 to BL_STEPS-1 do begin
    V:=Beat.Cell[T][S];
    if (T=BL_SNARE) and Beat.Fill and (Bar<ToBar) then V:=Beat.Plain[S];
+   (* a hit laid by an earlier line stays if it would have won the step: the
+      snare over the clap, over the open hat, over the closed one *)
+   if (V<>0) and (C=1) and (Rank[P^[Bar*BL_STEPS+S,C].Sample]>Rank[Smp]) then V:=0;
    if V<>0 then begin
     R:=Bar*BL_STEPS+S;
     if T=BL_BASS then P^[R,C].Note:=V else P^[R,C].Note:=K_DRUMNOTE;

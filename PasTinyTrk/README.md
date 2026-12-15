@@ -68,6 +68,7 @@ TRACKER < songs\XMASACID.TXT
 | `songs/SILENT.TXT` | Silent Night as acid, each bar of three stretched to a bar of four |
 | `songs/JOY.TXT` | Joy to the World as acid, the tune a note a row |
 | `songs/GODREST.TXT` | God Rest Ye Merry, Gentlemen at 140, every beat written out by hand as lines of the beat language |
+| `songs/FROST.TXT` | "Frost on the Wire", an original acid tune; its beat is built up by asking the network for one thing at a time |
 
 Those scripts were typed by hand. The arranger writes such a script from one sentence.
 

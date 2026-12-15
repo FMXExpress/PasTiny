@@ -1,0 +1,133 @@
+; "Frost on the Wire": an original tune, as acid at 134.
+;   TRACKER < songs\FROST.TXT        writes FROST.MOD and FROST.WAV
+; The beat is not a pattern of BEATS.TXT.  It was developed by asking the beat
+; expert for one thing at a time in plain words; every line below that is not
+; a command is such a request.  The tune and the acid line are typed as notes.
+title frost on the wire
+
+; 1  the drop beat: a kick with a push before the bar, claps, hats
+pattern 1
+kick on steps 0 4 8 12 and 14
+claps on beats 2 and 4
+hats every 2 and open hats on the offbeats
+tempo 134
+copy 2
+
+; 3  the second beat: a broken kick under a snare
+pattern 3
+kick on steps 0, 3, 6, 10 and 12
+snare on beats 2 and 4
+hats every 2
+tempo 134
+copy 4
+
+; 0  intro: open hats, the kick from bar 3
+pattern 0
+open hats on the offbeats
+tempo 134
+bar 3
+kick every 4
+bar 4
+kick every 4
+snare on steps 14 and 15
+bar all
+
+; 5  breakdown: claps and open hats, a snare that doubles into the drop
+pattern 5
+claps on beats 2 and 4
+open hats on the offbeats
+tempo 134
+bar 3
+snare every 2
+bar 4
+snare on every step
+bar all
+
+; the notes
+pattern 0
+bar 1
+acid down 3 c2 c3! c2 . c2 g2~ c2 c3! . c2 g2 c2~ c3! . g2 c2~
+bar all
+acid down 3 c2 c3! c2 . c2 g2~ c2 c3! . c2 g2 c2~ c3! . g2 c2~
+
+pattern 1
+bar 1
+acid down 3 c2 c3! c2 . c2 g2~ c2 c3! . c2 g2 c2~ c3! . g2 c2~
+melody from 0 e3 . e3 a3 . g3 e3 .
+bar 2
+acid up 5 c2 c3! c2 . c2 g2~ c2 c3! . c2 g2 c2~ c3! . g2 c2~
+melody from 16 f3 . f3 a3 . g3 f3 .
+bar 3
+acid c2 c3! c2 . c2 g2~ c2 c3! . c2 g2 c2~ c3! . g2 c2~
+melody from 32 e3 . e3 g3 . e3 c3 .
+bar 4
+acid down 5 c2 c3! c2 . c2 g2~ c2 c3! . c2 g2 c2~ c3! . g2 c2~
+melody from 48 d3 . . b2 d3 . . .
+bar all
+pattern 2
+bar 1
+acid down 3 c2 c3! c2 . c2 g2~ c2 c3! . c2 g2 c2~ c3! . g2 c2~
+melody from 0 e3 . e3 a3 . g3 e3 .
+bar 2
+acid up 5 c2 c3! c2 . c2 g2~ c2 c3! . c2 g2 c2~ c3! . g2 c2~
+melody from 16 f3 . f3 a3 . b3 a3 .
+bar 3
+acid down 5 c2 c3! c2 . c2 g2~ c2 c3! . c2 g2 c2~ c3! . g2 c2~
+melody from 32 g3 . . d3 g3 . b3 .
+bar 4
+acid down 3 c2 c3! c2 . c2 g2~ c2 c3! . c2 g2 c2~ c3! . g2 c2~
+melody from 48 a3 . . . . . . .
+bar all
+bar 4
+snare on steps 14 and 15
+bar all
+pattern 3
+bar 1
+acid up 5 c2 c3! c2 . c2 g2~ c2 c3! . c2 g2 c2~ c3! . g2 c2~
+melody from 0 c3 . a2 c3 . f3 . e3
+bar 2
+acid c2 c3! c2 . c2 g2~ c2 c3! . c2 g2 c2~ c3! . g2 c2~
+melody from 16 e3 . . c3 g2 . . .
+bar 3
+acid down 5 c2 c3! c2 . c2 g2~ c2 c3! . c2 g2 c2~ c3! . g2 c2~
+melody from 32 d3 . b2 d3 . g3 . f3
+bar 4
+acid down 3 c2 c3! c2 . c2 g2~ c2 c3! . c2 g2 c2~ c3! . g2 c2~
+melody from 48 e3 . . . c3 . a2 .
+bar all
+pattern 4
+bar 1
+acid up 5 c2 c3! c2 . c2 g2~ c2 c3! . c2 g2 c2~ c3! . g2 c2~
+melody from 0 c3 . a2 c3 . f3 . a3
+bar 2
+acid c2 c3! c2 . c2 g2~ c2 c3! . c2 g2 c2~ c3! . g2 c2~
+melody from 16 g3 . . e3 c3 . e3 .
+bar 3
+acid up 4 c2 c3! c2 . c2 g2~ c2 c3! . c2 g2 c2~ c3! . g2 c2~
+melody from 32 e3 . g#3 . b3 . g#3 .
+bar 4
+acid down 3 c2 c3! c2 . c2 g2~ c2 c3! . c2 g2 c2~ c3! . g2 c2~
+melody from 48 a3 . . . . . . .
+bar all
+bar 4
+snare on every step
+bar all
+pattern 5
+bar 1
+acid down 3 c2! - - - c3~ - - g2~ - - c2! - - - g2~ -
+melody from 0 e3 . e3 a3 . g3 e3 .
+bar 2
+acid up 5 c2! - - - c3~ - - g2~ - - c2! - - - g2~ -
+melody from 16 f3 . f3 a3 . g3 f3 .
+bar 3
+acid c2! - - - c3~ - - g2~ - - c2! - - - g2~ -
+melody from 32 e3 . e3 g3 . e3 c3 .
+bar 4
+acid down 5 c2! - - - c3~ - - g2~ - - c2! - - - g2~ -
+melody from 48 d3 . . b2 d3 . . .
+bar all
+
+order 0 1 2 3 4 5 1 2 3 4 1 2
+save FROST
+wav FROST
+quit
