@@ -148,6 +148,11 @@ def arranger():
                      ('song deck the halls', 'a song: deck the halls as house at 134 bpm, 6 patterns\n'),
                      ('an acid christmas song', '(the tune was my choice)\n')):
         if say not in run([ask, 'quit']): bad += 1; print('arranger: wrong for', ask)
+    # an invented tune: the same sentence gives the same tune, and where a half bar begins the note is of the chord
+    one, two, other = run(['play me something nice', 'quit']), run(['play me something nice', 'quit']), run(['something else', 'quit'])
+    tunes = lambda o: [l for l in o.splitlines() if l.startswith('  melody')]
+    if '(the tune is invented)' not in one or one != two or tunes(one) == tunes(other) or len(tunes(one)) != 20:
+        bad += 1; print('arranger: the invented tune is not as it should be')
     print(f'arranger: sentences to whole songs without the expert, {bad} failures')
     return bad
 

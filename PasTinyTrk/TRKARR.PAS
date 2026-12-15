@@ -4,6 +4,7 @@ unit TRKARR;
        write me an acid christmas song
        a techno song of silent night at 140 bpm
 
+   A sentence that names no tune gets one invented by rule (see Invent).
    The arranger does not ask a network for the tune, and does not ask one
    how a song is built.  Tunes are a table, TUNES.TXT, as beats are; the
    sentence only picks from it:
@@ -262,14 +263,151 @@ begin
  if Any then TuneLine:=Line
 end;
 
+
+(* ------------------------------------------------------------------ *)
+(* A tune that is in no table.  Nothing here is learned; it is the way
+   tunes have long been made by rule:
+
+     chords    one of a few progressions that are known to work, the
+               canon's (C G A E F C F G) among them
+     rhythm    each bar one of a few patterns of note lengths; a phrase
+               ends on long notes
+     notes     where a half bar begins, a note of the bar's chord; between,
+               steps of the scale.  Only the white keys, so C major or A minor
+     form      a phrase of four bars, the same phrase again over the next
+               chords, a second phrase that starts higher, and the first
+               again, ending on the key note
+
+   The same motif (its rhythm and its ups and downs) is laid over each
+   chord in turn, which is what a canon does.  The seed is the letters of
+   the sentence, so a sentence always gives the same tune and another
+   sentence another. *)
+const
+ NPROG=9; NMAJOR=5;
+ Progs:array[0..NPROG-1] of String[8]=(
+  'CGAEFCFG','CGAF','CAFG','CFAG','FGAC',          (* in C major *)
+  'AFCG','AGFE','AFGA','ADFG');                    (* in A minor *)
+ NRHY=9;
+ Rhythms:array[0..NRHY-1] of String[12]=(
+  '4444','6244','448','628','22444','42244','844','664','33244');
+ NEND=3;
+ Endings:array[0..NEND-1] of String[4]=('88','C4','G');       (* lengths as letters of 0..9, A=10 ... G=16 *)
+var Seed:Longint;
+
+function Rnd(N:Integer):Integer;
+begin
+ Seed:=(Seed*1103515245+12345) and $7FFFFFFF;
+ Rnd:=Integer((Seed shr 16) mod N)
+end;
+
+function LenOf(C:Char):Integer;
+begin if C<='9' then LenOf:=Ord(C)-48 else LenOf:=Ord(C)-55 end;
+
+(* A step of the white keys from c2 (0) as a note name; 13 is b3. *)
+function DegStr(D:Integer):String;
+const Keys:String[7]='cdefgab';
+begin
+ while D<2 do D:=D+7; while D>13 do D:=D-7;
+ DegStr:=Keys[D mod 7+1]+Chr(50+D div 7)
+end;
+
+(* The note of the chord on Root (0 = C ... 6 = B) nearest to D. *)
+function ChordTone(D,Root:Integer):Integer;
+const Try:array[0..4] of ShortInt=(0,1,-1,2,-2);
+var I,K:Integer;
+begin
+ ChordTone:=D;
+ for I:=0 to 4 do begin
+  K:=((D+Try[I]-Root) mod 7+7) mod 7;
+  if (K=0) or (K=2) or (K=4) then begin ChordTone:=D+Try[I]; Exit end
+ end
+end;
+
+type TMotif=record Rhy:array[0..3] of Byte; Step:array[0..3,0..7] of ShortInt end;
+
+procedure NewMotif(var M:TMotif);
+const Strong:array[0..5] of ShortInt=(-2,-1,0,1,1,2); Weak:array[0..4] of ShortInt=(-1,-1,1,1,0);
+var B,I:Integer;
+begin
+ for B:=0 to 3 do begin
+  M.Rhy[B]:=Rnd(NRHY);
+  for I:=0 to 7 do if I=0 then M.Step[B,I]:=Strong[Rnd(6)] else M.Step[B,I]:=Weak[Rnd(5)]
+ end
+end;
+
+(* Motif M over the four chords from bar First.  The phrase starts near
+   Start and, if Final, ends on the key note Tonic. *)
+procedure Phrase(var M:TMotif; First,Start,Tonic:Integer; Final:Boolean);
+var B,I,Pos,L,Cur,Root,E:Integer; R,S:String;
+begin
+ Cur:=Start; E:=Rnd(NEND);
+ for B:=0 to 3 do begin
+  Root:=(Ord(Chord[First+B][1])-Ord('C')+7) mod 7;
+  if B=3 then R:=Endings[E] else R:=Rhythms[M.Rhy[B]];
+  S:=''; Pos:=0;
+  for I:=1 to Length(R) do begin
+   L:=LenOf(R[I]);
+   Cur:=Cur+M.Step[B,I-1];
+   (* at the edge of the lead's range the tune turns back; it does not leap an octave *)
+   while Cur>13 do Cur:=Cur-2; while Cur<2 do Cur:=Cur+2;
+   if Pos mod 8=0 then begin
+    Cur:=ChordTone(Cur,Root);
+    if Cur>13 then Cur:=ChordTone(Cur-3,Root) else if Cur<2 then Cur:=ChordTone(Cur+3,Root)
+   end;
+   if Final and (B=3) and (I=Length(R)) then begin
+    (* home: the key note nearest to where the tune is *)
+    if Abs(Cur-Tonic)<=Abs(Cur-Tonic-7) then Cur:=Tonic else Cur:=Tonic+7;
+    if Cur<2 then Cur:=Cur+7
+   end;
+   if S<>'' then S:=S+' ';
+   S:=S+DegStr(Cur)+':'+Num(L); Pos:=Pos+L
+  end;
+  Tune[First+B]:=S
+ end
+end;
+
+(* Fill Chord and Tune with sixteen bars.  Minor: 0 the seed chooses, 1 major, 2 minor. *)
+procedure Invent(Q:String; Minor:Integer; var Name:String);
+var I,P,Tonic:Integer; A,B:TMotif; Pr:String;
+begin
+ Seed:=7; for I:=1 to Length(Q) do Seed:=(Seed*31+Ord(Q[I])) mod 2147483;
+ for I:=1 to 3 do P:=Rnd(2);
+ case Minor of
+  1: P:=Rnd(NMAJOR);
+  2: P:=NMAJOR+Rnd(NPROG-NMAJOR)
+ else P:=Rnd(NPROG)
+ end;
+ Pr:=Progs[P]; if Length(Pr)=4 then Pr:=Pr+Pr;
+ if P<NMAJOR then Tonic:=7 else Tonic:=5;
+ Bars:=16;
+ for I:=0 to 15 do Chord[I]:=Pr[I mod 8+1];
+ Chord[15]:=DegStr(Tonic)[1]; Chord[15][1]:=UpCase(Chord[15][1]);
+ NewMotif(A); NewMotif(B);
+ Phrase(A,0,Tonic+2,Tonic,False);
+ Phrase(A,4,Tonic+2,Tonic,False);
+ Phrase(B,8,Tonic+4,Tonic,False);
+ Phrase(A,12,Tonic+2,Tonic,True);
+ Name:='tune '+Num(Integer(Seed mod 900)+100);
+ if P<NMAJOR then Name:=Name+' in c' else Name:=Name+' in a minor'
+end;
+
 function Arrange(Request,TuneFile:String; Emit:TEmit):Boolean;
-var Q,Name,Style,Beat,Fill,NoKick,Line,S:String; Which,Tempo,Asked,I,J,V,E,NPat,P,B,Riff:Integer;
+var Made:Boolean; Q,Name,Style,Beat,Fill,NoKick,Line,S:String; Which,Tempo,Asked,I,J,V,E,NPat,P,B,Riff:Integer;
  Sure,AcidBass:Boolean; W,Rest:String; A1,A2:Integer;
 begin
  Arrange:=False; Q:=CleanRequest(Request);
  Which:=PickTune(Q,TuneFile,Sure);
- if Which=0 then begin ArrWhy:='there is no tune to arrange: '+TuneFile+' is missing or empty'; Exit end;
- if not ReadTune(TuneFile,Which,Name,Tempo) then begin ArrWhy:='the tune could not be read'; Exit end;
+ (* a tune of the table if the sentence names one, or has a word that tunes
+    share and does not ask for a new one; else one is invented *)
+ Made:=not Sure and (not Tagged or Has(Q,'original') or Has(Q,'new song') or Has(Q,'new tune') or Has(Q,'invent')
+  or Has(Q,'your own') or Has(Q,'made up'));
+ if Made then begin
+  I:=0;
+  if Has(Q,'minor') or Has(Q,'dark') or Has(Q,'sad') or Has(Q,'acid') then I:=2;
+  if Has(Q,'major') or Has(Q,'happy') or Has(Q,'bright') then I:=1;
+  Invent(Q,I,Name); Tempo:=128; if Has(Q,'acid') then Tempo:=132
+ end
+ else if not ReadTune(TuneFile,Which,Name,Tempo) then begin ArrWhy:='the tune could not be read'; Exit end;
  (* the style: a pattern of the bank that the sentence names *)
  Style:=''; Line:='';
  for J:=1 to BankCount do if (Style='') and Named(Q,J) then begin
@@ -326,7 +464,8 @@ begin
  Emit('pattern 1');
  ArrWhy:=Name+' as '+Style+' at '+Num(Tempo)+' bpm, '+Num(NPat+2)+' patterns';
  if AcidBass then ArrWhy:=ArrWhy+', an acid line';
- if not Sure then ArrWhy:=ArrWhy+' (the tune was my choice)';
+ if Made then ArrWhy:=ArrWhy+' (the tune is invented)'
+ else if not Sure then ArrWhy:=ArrWhy+' (the tune was my choice)';
  Arrange:=True
 end;
 

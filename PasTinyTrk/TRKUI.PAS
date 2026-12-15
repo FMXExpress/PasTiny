@@ -367,6 +367,21 @@ begin
  if Scripted and (Pos(' beat at ',Line)>0) and (Answer<>'') then WriteLn('  ',Answer)
 end;
 
+(* Does the sentence speak of a beat: a track, a tempo, a step?  What does
+   not is taken as a wish for a song, in the style it names if it names one. *)
+function BeatTalk(Raw,Q:String):Boolean;
+const NW=24;
+ Words:array[1..NW] of String[8]=('kick','kicks','snare','snares','clap','claps','hat','hats','bass','tempo','bpm',
+  'step','steps','beat','beats','bar','fill','offbeats','groove','drum','drums','pattern','faster','slower');
+var I:Integer;
+begin
+ BeatTalk:=True;
+ (* a line of the beat language that went wrong is not a wish for a song *)
+ for I:=1 to Length(Raw) do if Raw[I] in ['/','@','=',':','!','+'] then Exit;
+ for I:=1 to NW do if Pos(' '+Words[I]+' ',' '+Q+' ')>0 then Exit;
+ BeatTalk:=False
+end;
+
 (* song ..., or a sentence that asks for one: the arranger writes a script and it is done. *)
 procedure MakeSong(Request:String);
 var F:String;
@@ -471,7 +486,8 @@ begin
   if (Pos(' ',S)=0) and (LineState(Line)=2) then LayLine(Line,'')
   else begin
    Q:=CleanRequest(S);
-   if Length(Q)>72 then Say('that is too long for the expert: 72 letters at most')
+   if not BeatTalk(S,Q) then MakeSong(S)
+   else if Length(Q)>72 then Say('that is too long for the expert: 72 letters at most')
    else if Q='' then Say('?')
    else if not AskReady then Say(AskWhy+'; type a line such as =HOUSE:T120')
    else begin

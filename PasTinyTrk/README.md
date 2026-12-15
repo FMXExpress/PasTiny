@@ -28,6 +28,7 @@ Press Enter and type one of these. None needs anything else from this page.
 | `techno silent night at 140 bpm` | that tune, that style, that tempo |
 | `make a house beat at 128 bpm` | one pattern of drums and bass |
 | `kick every 4` | one change to the pattern on the screen |
+| `play me something dark and acid` | a whole song with an invented tune |
 | `styles`, `tunes` | the names that can be asked for |
 
 Then `play song` to hear it and `save NAME` to keep it. A sentence the tracker cannot read is refused with these examples in the answer.
@@ -109,14 +110,18 @@ The network is asked three times, for the drums. Everything else is tables and r
 
 | Part | Where it comes from |
 |---|---|
-| Tune and chords | `TUNES.TXT`, picked by name; by a shared word such as "christmas", the letters of the sentence choose among the tunes that have it |
+| Tune and chords | invented if the sentence names none; else `TUNES.TXT`, picked by name; by a shared word such as "christmas", the letters of the sentence choose among the tunes that have it |
 | Style | the pattern of `BEATS.TXT` the sentence names, or house |
 | Tempo | a number from 60 to 220 in the sentence, or the tune's own |
 | Drums | three requests to the beat expert (plain, with a fill, with no kick), copied to the patterns that share them; without `BEAT.BIN`, three lines of the beat language |
 | Bass | if the sentence says acid, a riff moved to each bar's chord; else the chord's root on the offbeats |
 | Form | riff without the kick, the tune, a breakdown, the tune again, the first pattern to end |
 
-`TUNES.TXT` holds Jingle Bells, Silent Night, Joy to the World, Deck the Halls, Auld Lang Syne and God Rest Ye Merry, Gentlemen, a bar a line (`CHORD note:length ...`, lengths in sixteenths). Add a tune there and it can be asked for. A sentence is taken as a request for a song when it says "song" or "carol", names a tune, or starts with the command `song`. The arranger does not compose: a tune that is not in the table cannot be had.
+A sentence that names no tune gets one invented. Nothing is learned for this; it is the old rules of the craft: one of nine chord progressions known to work (the canon's C G A E F C F G among them), a rhythm for each bar from a short list, a chord note wherever a half bar begins and scale steps between, and a form of four phrases (a phrase, the phrase again over the next chords, a second phrase that starts higher, the first again ending on the key note). The letters of the sentence are the seed, so the same sentence gives the same tune. Over 200 invented tunes, every note that begins a half bar was a note of its chord, and 46 of 10,651 notes leapt more than a sixth. Whether they are good tunes nobody has heard.
+
+Any sentence that does not speak of a beat (a track, a tempo, a step) is taken as a wish for a song, so `play me something dark and acid` makes one.
+
+`TUNES.TXT` holds Jingle Bells, Silent Night, Joy to the World, Deck the Halls, Auld Lang Syne and God Rest Ye Merry, Gentlemen, a bar a line (`CHORD note:length ...`, lengths in sixteenths). Add a tune there and it can be asked for. A sentence is taken as a request for a song when it says "song" or "carol", names a tune, or starts with the command `song`. 
 
 ## Building
 
