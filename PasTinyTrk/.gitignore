@@ -1,0 +1,5 @@
+BEATHOST
+*.o
+*.ppu
+__pycache__/
+training/TRAIN.LOG
