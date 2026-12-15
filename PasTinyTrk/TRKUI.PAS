@@ -24,7 +24,7 @@ interface
 procedure Run;
 
 implementation
-uses TRKSYS,TRKSONG,TRKKIT,TRKMIX,TRKSND,TRKASK,BEATLANG;
+uses TRKSYS,TRKSONG,TRKKIT,TRKMIX,TRKSND,TRKASK,BEATLANG,TRKARR;
 
 const
  GRIDTOP=3; GRIDROWS=19; PANEL=58; MAXINPUT=250;
@@ -343,7 +343,7 @@ const Lines:array[1..21] of String[78]=(
  '   play, play song, stop    rate 11025',
  '   melody e3 . e3 . e3 . . .     a note every 2 rows of channel 4',
  '   melody every 4 from 32 c3 d3 e3      . is a rest, melody clear empties it',
- '   acid c2 c2! c3~ . c2 g2!     303 line on channel 3: ! accent, ~ slide',
+ '   acid c2 c2! c3~ . c2 g2!   a 303 line     write me an acid christmas song',
  'The patterns the expert starts from are in BEATS.TXT; add your own there.',
  'Press a key.');
 var I:Integer;
@@ -354,6 +354,28 @@ begin
  repeat SndPoll until KeyHit or Closing;
  if KeyHit then I:=GetKey;
  Dirty:=True
+end;
+
+procedure Command(S:String); forward;
+
+(* A line of the arranger's script: shown in a script, and done. *)
+procedure ArrLine(Line:String); far;
+begin
+ if Scripted then WriteLn('  ',Line);
+ Answer:=''; Command(Line);
+ if Scripted and (Pos(' beat at ',Line)>0) and (Answer<>'') then WriteLn('  ',Answer)
+end;
+
+(* song ..., or a sentence that asks for one: the arranger writes a script and it is done. *)
+procedure MakeSong(Request:String);
+var F:String;
+begin
+ F:=HomeDir+'TUNES.TXT';
+ if not Arrange(Request,F,ArrLine) then begin
+  F:='TUNES.TXT';
+  if not Arrange(Request,F,ArrLine) then begin Say(ArrWhy); Exit end
+ end;
+ CurPat:=1; CurRow:=0; Say('a song: '+ArrWhy)
 end;
 
 procedure Command(S:String);
@@ -423,6 +445,8 @@ begin
   Say(Line)
  end
  else if (W='title') and (Rest<>'') then begin Song.Title:=Copy(Rest,1,20); Say('title: '+Song.Title) end
+ else if (W='song') and (Rest<>'') then MakeSong(Rest)
+ else if WantsSong(S,HomeDir+'TUNES.TXT') or WantsSong(S,'TUNES.TXT') then MakeSong(S)
  else if W='melody' then Melody(Rest)
  else if (W='acid') and AcidLine(Rest) then Acid(Rest)
  else if (W='show') and (Rest='') then begin if Scripted then Listing end

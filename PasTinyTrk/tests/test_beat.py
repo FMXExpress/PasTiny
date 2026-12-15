@@ -128,6 +128,30 @@ def tracker():
     return fails
 
 
+def arranger():
+    """One sentence to a whole song, without the expert: the tune and the acid line from TUNES.TXT."""
+    import shutil
+    exe = build('TRACKER.PAS')
+    for f in ('BEATS.TXT', 'TUNES.TXT'): shutil.copy(root / f, tmp / f)
+    run = lambda lines: subprocess.run([str(exe)], input='\n'.join(lines) + '\n', capture_output=True, text=True, cwd=tmp).stdout
+    out = run(['write me an acid auld lang syne at 130 bpm', 'show', 'pattern 0', 'show', 'save A1', 'quit'])
+    bad = 0
+    for want in ('  =ACID:T130\n', '  =ACID:T130:!FILL\n', '  =ACID:T130:-K\n', '  order 0 1 2 3 4 5 1 2 3 4 0\n',
+                 'a song: auld lang syne as acid at 130 bpm, 6 patterns, an acid line\n',
+                 '  pattern 1 tempo 130\n  1 K...K...K...K...K...K...K...K...K...K...K...K...K...K...K...K...\n'
+                 '  2 H.O.C.O.H.O.C.O.H.O.C.O.H.O.C.O.H.O.C.O.H.O.C.O.H.O.C.O.H.O.C.O.\n'
+                 '  3 AAA.AAA.AA.AAAAAAA.AAA.AA.AAAAAAA.AAA.AA.AAAAAAA.AAA.AA.AAAAA\n'.replace('3 AAA.AAA.AA.AAAAAAA.AAA.AA.AAAAAAA.AAA.AA.AAAAAAA.AAA.AA.AAAAA', '3 ' + 'AAA.AAA.AA.AAAAA' * 4)
+                 + '  4 L.....L.L...L...L.....L.L...L...L.....L.L...L...L...........L...\n',
+                 '  pattern 0 tempo 130\n  1 ' + '.' * 64 + '\n'):
+        if want not in out: bad += 1; print('arranger: missing', repr(want[:60]))
+    for ask, say in (('a techno song of silent night', 'a song: silent night as techno at 122 bpm, 8 patterns\n'),
+                     ('song deck the halls', 'a song: deck the halls as house at 134 bpm, 6 patterns\n'),
+                     ('an acid christmas song', '(the tune was my choice)\n')):
+        if say not in run([ask, 'quit']): bad += 1; print('arranger: wrong for', ask)
+    print(f'arranger: sentences to whole songs without the expert, {bad} failures')
+    return bad
+
+
 def script():
     """The tracker run from a script, without the expert: commands, lines, melody, files."""
     import shutil
@@ -211,7 +235,7 @@ the beat expert BEAT.BIN is not there; type a line such as =HOUSE:T120
 
 
 if __name__ == '__main__':
-    bad = language() + tracker() + script()
+    bad = language() + tracker() + script() + arranger()
     if '--model' in sys.argv:
         model('--show' in sys.argv)
     sys.exit(1 if bad else 0)

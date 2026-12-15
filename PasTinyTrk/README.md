@@ -68,7 +68,38 @@ TRACKER < songs\XMASACID.TXT
 | `songs/SILENT.TXT` | Silent Night as acid, each bar of three stretched to a bar of four |
 | `songs/JOY.TXT` | Joy to the World as acid, the tune a note a row |
 
-The network writes the drums and bass of one pattern at a time. The tunes and acid lines are typed as notes, and the order of the patterns is typed too. One sentence does not make a whole song.
+Those scripts were typed by hand. The arranger writes such a script from one sentence.
+
+## A whole song from one sentence
+
+```
+> write me an acid auld lang syne
+  title auld lang syne acid
+  make an acid beat at 126 bpm
+  =ACID:T126
+  make an acid beat at 126 bpm with a fill
+  =ACID:T126:!FILL
+  make an acid beat at 126 bpm with no kick
+  =ACID:T126:-K
+  acid c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+  melody every 1 from 0 c3 . . . . . c3 . c3 . . . e3 . . .
+  ...
+  order 0 1 2 3 4 5 1 2 3 4 0
+a song: auld lang syne as acid at 126 bpm, 6 patterns, an acid line
+```
+
+The network is asked three times, for the drums. Everything else is tables and rules (`TRKARR.PAS`):
+
+| Part | Where it comes from |
+|---|---|
+| Tune and chords | `TUNES.TXT`, picked by name; by a shared word such as "christmas", the letters of the sentence choose among the tunes that have it |
+| Style | the pattern of `BEATS.TXT` the sentence names, or house |
+| Tempo | a number from 60 to 220 in the sentence, or the tune's own |
+| Drums | three requests to the beat expert (plain, with a fill, with no kick), copied to the patterns that share them; without `BEAT.BIN`, three lines of the beat language |
+| Bass | if the sentence says acid, a riff moved to each bar's chord; else the chord's root on the offbeats |
+| Form | riff without the kick, the tune, a breakdown, the tune again, the first pattern to end |
+
+`TUNES.TXT` holds Jingle Bells, Silent Night, Joy to the World, Deck the Halls and Auld Lang Syne, a bar a line (`CHORD note:length ...`, lengths in sixteenths). Add a tune there and it can be asked for. A sentence is taken as a request for a song when it says "song" or "carol", names a tune, or starts with the command `song`. The arranger does not compose: a tune that is not in the table cannot be had.
 
 ## Building
 
@@ -82,13 +113,14 @@ Keep `BEAT.BIN` and `BEATS.TXT` beside the program. The DOS build needs `CWSDPMI
 
 ## What has been checked, and what has not
 
-Run `python3 tests/test_beat.py` for the first three rows, and add `--model` for the network scores.
+Run `python3 tests/test_beat.py` for the first four rows, and add `--model` for the network scores.
 
 | Check | Result |
 |---|---|
 | Beat language, Pascal against a Python reference | 5,642 valid lines mean the same, 38 invalid lines refused |
 | Lay, save, reload, render | 27 beats, resaved file identical |
 | Scripted session without the network | 24 lines, no failures |
+| Arranger without the network | four sentences to whole songs, no failures |
 | DOS build under DOSBox-X (386) against the Linux build | `XMASACID.MOD` and `XMASACID.WAV` byte-identical |
 | Windows build | every unit compiles with Free Pascal's Win16 compiler; not linked, not run |
 
