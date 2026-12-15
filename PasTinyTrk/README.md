@@ -66,6 +66,7 @@ TRACKER < songs\XMASACID.TXT
 | `songs/XMAS.TXT` | Jingle Bells as trance |
 | `songs/XMASACID.TXT` | Jingle Bells with an acid line |
 | `songs/SILENT.TXT` | Silent Night as acid, each bar of three stretched to a bar of four |
+| `songs/JOY.TXT` | Joy to the World as acid, the tune a note a row |
 
 The network writes the drums and bass of one pattern at a time. The tunes and acid lines are typed as notes, and the order of the patterns is typed too. One sentence does not make a whole song.
 
