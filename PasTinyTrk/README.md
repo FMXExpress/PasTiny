@@ -148,7 +148,7 @@ The network is asked three times, for the drums. Everything else is tables and r
 | Bass | if the sentence says acid, a riff moved to each bar's chord; else the chord's root on the offbeats |
 | Form | riff without the kick, the tune, a breakdown, the tune again, the first pattern to end |
 
-A sentence that names no tune gets one invented. Nothing is learned for this; it is the old rules of the craft: one of nine chord progressions known to work (the canon's C G A E F C F G among them), a rhythm for each bar from a short list, a chord note wherever a half bar begins and scale steps between, and a form of four phrases (a phrase, the phrase again over the next chords, a second phrase that starts higher, the first again ending on the key note). The letters of the sentence are the seed, so the same sentence gives the same tune. Over 200 invented tunes, every note that begins a half bar was a note of its chord, and 46 of 10,651 notes leapt more than a sixth. Whether they are good tunes nobody has heard.
+A sentence that names no tune gets one invented. Nothing is learned for this; it is the old rules of the craft: one of nine chord progressions known to work (the canon's C G A E F C F G among them), a rhythm for each bar from a short list, a chord note wherever a half bar begins and scale steps between, and a form of four phrases (a phrase, the phrase again over the next chords, a second phrase that starts higher, the first again ending on the key note). The letters of the sentence are the seed, so the same sentence gives the same tune. Over 200 invented tunes, every note that begins a half bar was a note of its chord, and 46 of 10,651 notes leapt more than a sixth. Three invented tunes are among the demos; the other 197 nobody has heard.
 
 A second small network, `MOOD.BIN`, reads the sentence for the tune's character and writes one short line, such as `P6:R1:T78`: which progression, how busy the tune is (1 long notes to 3 short ones), and the tempo. "sad" gives a slow minor tune of long notes, "epic and fast" a busy one at 150. It is loaded in the beat expert's place for that one question and the beat expert is put back. Without `MOOD.BIN` a few keywords choose instead.
 
@@ -182,7 +182,7 @@ Run `python3 tests/test_beat.py` for the first five rows, and add `--model` for 
 
 Not checked:
 
-- Nobody has listened to the sound. The songs were measured (length, level, clipping, pitch of the notes), not heard.
+- The repository's owner listened to the WAV renders of the demos and found they sounded good. That is one listener, on the renders: the rebuilt `INVENT` demo (it changed when the mood expert arrived) has not been heard, and nothing has been heard through the Sound Blaster or Windows code.
 - The Sound Blaster code has not played a note. One attempt to drive the interactive DOS screen under DOSBox-X hung and was stopped; the cause is not known.
 - The Windows `waveOut` code has not run, and the project has not been compiled with Delphi 1 itself. `tests/fpcwin/MMSYSTEM.PAS` is a stand-in written from memory for the Free Pascal check.
 - The stock go32v2 run-time library uses the coprocessor for some memory moves. For a 386 without one, rebuild it the way PasTinyAsm does.
