@@ -95,24 +95,29 @@ A recorded sound can be an instrument: `sample 10 VOICE` loads `VOICE.WAV` (8 or
 
 In an acid line `!` is an accent, `~` a slide from the note before, `.` a rest and `-` a held row; `up 5` or `down 5` before the notes moves the riff to another chord, and the notes repeat until the bars are full.
 
-With input from a file the tracker runs as a script, which is how the songs in `songs/` are made:
+With input from a file the tracker runs as a script, which is how the demos in `songs/` are made:
 
 ```
 TRACKER < songs\XMASACID.TXT
 ```
 
-| Script | What it is |
-|---|---|
-| `songs/XMAS.TXT` | Jingle Bells as trance |
-| `songs/XMASACID.TXT` | Jingle Bells with an acid line |
-| `songs/SILENT.TXT` | Silent Night as acid, each bar of three stretched to a bar of four |
-| `songs/JOY.TXT` | Joy to the World as acid, the tune a note a row |
-| `songs/GODREST.TXT` | God Rest Ye Merry, Gentlemen at 140, every beat written out by hand as lines of the beat language |
-| `songs/FROST.TXT` | "Frost on the Wire", an original acid tune; its beat is built up by asking the network for one thing at a time |
-| `songs/HAPPY.TXT` | one sentence, "write me a happy acid tune", then vibrato, tremolo and retriggered rolls added with `fx` |
-| `songs/DECK.TXT` | one sentence, "another acid christmas song", which picks Deck the Halls; effects added with `fx` |
+The demos, each a module made by running its script (`TRACKER < songs\NAME.TXT`); play them in any module player:
 
-Those scripts were typed by hand. The arranger writes such a script from one sentence.
+| Module | What it is | Length | How it was made |
+|---|---|---|---|
+| [XMAS.MOD](songs/XMAS.MOD) | Jingle Bells as trance | 90 s | script: drums and bass asked of the beat expert, tune typed ([XMAS.TXT](songs/XMAS.TXT)) |
+| [XMASACID.MOD](songs/XMASACID.MOD) | Jingle Bells with an acid line | 109 s | script: drums asked of the beat expert, tune and 303 line typed ([XMASACID.TXT](songs/XMASACID.TXT)) |
+| [SILENT.MOD](songs/SILENT.MOD) | Silent Night as acid | 118 s | script, as above; each bar of three stretched to a bar of four ([SILENT.TXT](songs/SILENT.TXT)) |
+| [JOY.MOD](songs/JOY.MOD) | Joy to the World as acid | 85 s | script, as above ([JOY.TXT](songs/JOY.TXT)) |
+| [GODREST.MOD](songs/GODREST.MOD) | God Rest Ye Merry, Gentlemen at 140 | 82 s | script: every beat written by hand as lines of the beat language, no network ([GODREST.TXT](songs/GODREST.TXT)) |
+| [FROST.MOD](songs/FROST.MOD) | "Frost on the Wire", an original acid tune | 86 s | script: the beat built up by asking the beat expert for one thing at a time ([FROST.TXT](songs/FROST.TXT)) |
+| [AULD.MOD](songs/AULD.MOD) | Auld Lang Syne as acid | 84 s | one sentence: `write me an acid auld lang syne` ([AULD.TXT](songs/AULD.TXT)) |
+| [DECK.MOD](songs/DECK.MOD) | Deck the Halls as acid | 79 s | one sentence: `another acid christmas song`, then effects with `fx` ([DECK.TXT](songs/DECK.TXT)) |
+| [INVENT.MOD](songs/INVENT.MOD) | an invented tune in A minor, acid | 75 s | one sentence: `play me something dark and acid` ([INVENT.TXT](songs/INVENT.TXT)) |
+| [EERIE.MOD](songs/EERIE.MOD) | an invented tune in A minor, acid, slow | 110 s | one sentence: `write me an eerie frosty acid tune` ([EERIE.TXT](songs/EERIE.TXT)) |
+| [HAPPY.MOD](songs/HAPPY.MOD) | an invented tune in C, acid | 84 s | one sentence: `write me a happy acid tune`, then effects with `fx` ([HAPPY.TXT](songs/HAPPY.TXT)) |
+
+The first six scripts were typed by hand. The arranger writes such a script from one sentence.
 
 ## A whole song from one sentence
 
