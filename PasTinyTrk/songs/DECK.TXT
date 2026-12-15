@@ -1,0 +1,25 @@
+; Deck the Halls as acid.    TRACKER < songs\DECK.TXT    writes DECK.MOD and DECK.WAV
+; The first line is the whole request.  "christmas" is a word the carols of
+; TUNES.TXT share, so the arranger picks one of them (the letters of the
+; sentence choose: this sentence gives Deck the Halls); the beat expert writes
+; the drums, and the acid line follows the chords.  The fx lines add vibrato
+; to the note that ends each phrase, a tremolo in the breakdown, and
+; retriggered rolls into the turns.
+another acid christmas song
+pattern 1
+fx 4 57-63 485
+pattern 2
+fx 4 57-63 485
+fx 2 60-63 E93
+pattern 3
+fx 4 57-63 486
+pattern 4
+fx 4 57-63 485
+fx 2 60-63 E92
+pattern 5
+fx 4 0-15 76A
+fx 4 57-63 485
+fx 2 56-63 E93
+save DECK
+wav DECK
+quit
