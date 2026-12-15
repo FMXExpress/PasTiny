@@ -32,6 +32,8 @@ const
  A_TITLE=$30; A_KEYS=$70; A_ANSWER=$0E; A_HEAD=$0B;
  ChanName:array[0..T_CHANS-1] of String[10]=('kick','drums','bass','melody');
  Hex:String[16]='0123456789ABCDEF';
+ (* kick red, snare yellow, clap magenta, hats cyan, bass green, lead blue, acid magenta and red *)
+ SmpColour:array[1..9] of Byte=($0C,$0E,$0D,$0B,$03,$0A,$09,$0D,$0C);
 var
  CurPat,CurRow,CurChan,CurField,Octave,CurSmp,CurOrder:Integer;
  FromBar,ToBar:Integer;                (* where a beat is laid: bars 0..3 of the pattern *)
@@ -114,6 +116,14 @@ begin
     if P=nil then FillChar(Cell,SizeOf(Cell),0) else Cell:=P^[R,C];
     S:=CellText(Cell); X:=4+C*13;
     PutAt(X,GRIDTOP+I,' '+S+' '+Chr(179),A);
+    (* a colour for each instrument, and one for commands, on the row's own background *)
+    if Cell.Sample<>0 then begin
+     if Cell.Sample<=9 then FA:=SmpColour[Cell.Sample] else FA:=$0F;
+     if (A and $F0)=$20 then FA:=$0F;
+     if Cell.Note<>0 then PutAt(X+1,GRIDTOP+I,Copy(S,1,3),(A and $F0) or FA);
+     PutAt(X+5,GRIDTOP+I,Copy(S,5,2),(A and $F0) or FA)
+    end;
+    if (Cell.Effect<>0) or (Cell.Param<>0) then PutAt(X+8,GRIDTOP+I,Copy(S,8,3),(A and $F0) or $0A);
     if (R=CurRow) and (C=CurChan) and not Prompting then begin
      FA:=A_CELL;
      case CurField of
@@ -138,7 +148,8 @@ begin
  PutAt(PANEL,6,S,A_TEXT);
  PutAt(PANEL,7,'Octave '+Chr(48+Octave)+'   Sample '+Hex2(CurSmp),A_TEXT);
  for I:=1 to 9 do begin
-  if I=CurSmp then A:=A_BEAT else A:=A_DIM;
+  if I=CurSmp then A:=A_BEAT else A:=SmpColour[I] and 7;
+  if (I<>CurSmp) and (A=1) then A:=9;
   if Song.Smp[I].Len>0 then PutAt(PANEL,8+I,Hex2(I)+' '+Song.Smp[I].Name,A)
  end;
  S:=SndName; PutAt(PANEL,18,Copy(S,1,22),A_DIM); PutAt(PANEL,19,Copy(S,23,22),A_DIM);
@@ -324,7 +335,7 @@ begin
 end;
 
 procedure Help;
-const Lines:array[1..22] of String[78]=(
+const Lines:array[1..24] of String[78]=(
  'PasTinyTrk: a four channel tracker that takes beats in plain words',
  '',
  'In the pattern   arrows, PgUp, PgDn, Home, End, Tab move',
@@ -344,13 +355,15 @@ const Lines:array[1..22] of String[78]=(
  '   play, play song, stop    rate 11025',
  '   melody e3 . e3 . e3 . . .     a note every 2 rows of channel 4',
  '   melody every 4 from 32 c3 d3 e3   sample 10 VOICE: a WAV file for melody',
+ '   fx 4 0-15 486    a command on rows of a channel: 4 vibrato, 7 tremolo,',
+ '   E9 retrigger, EC cut, ED delay, E1 E2 fine slides, EA EB fine volume',
  '   acid c2 c2! c3~ . c2 g2!   a 303 line     styles, tunes: what can be asked for',
  'The patterns the expert starts from are in BEATS.TXT; add your own there.',
  'Press a key.');
 var I:Integer;
 begin
  for I:=1 to 25 do PutPad(1,I,80,'',A_TEXT);
- for I:=1 to 22 do if I=1 then PutAt(3,I+1,Lines[I],A_BEAT) else PutAt(3,I+1,Lines[I],A_TEXT);
+ for I:=1 to 24 do if I=1 then PutAt(3,I+1,Lines[I],A_BEAT) else PutAt(3,I+1,Lines[I],A_TEXT);
  Show(0,0);
  repeat SndPoll until KeyHit or Closing;
  if KeyHit then I:=GetKey;
@@ -477,6 +490,27 @@ begin
    Song.Smp[V].Name:=Copy(Lower(Rest),1,22); CurSmp:=V;
    Say('sample '+Num(V,1)+' is '+WithExt(Rest,'.WAV')+', '+Num(Song.Smp[V].Len,1)+' bytes; melody now plays it (c3 as recorded)')
   end else Say(WithExt(Rest,'.WAV')+': '+Line)
+ end
+ else if W='fx' then begin
+  (* fx 4 0 486, fx 2 12-15 E93: a command of three hex digits on rows of a channel *)
+  Line:=Word1(Rest); Q:=Word1(Rest); N:=-1; I:=-1;
+  if IsNumber(Line,V) and (V>=1) and (V<=T_CHANS) and (Length(Rest)=3) then begin
+   if Pos('-',Q)>0 then begin
+    if IsNumber(Copy(Q,1,Pos('-',Q)-1),N) and IsNumber(Copy(Q,Pos('-',Q)+1,3),I) then else N:=-1
+   end else if IsNumber(Q,N) then I:=N else N:=-1
+  end;
+  if (N<0) or (I<N) or (I>=T_ROWS) or (Pos(UpCase(Rest[1]),Hex)=0) or (Pos(UpCase(Rest[2]),Hex)=0) or (Pos(UpCase(Rest[3]),Hex)=0)
+  then Say('fx CHANNEL ROW COMMAND, such as fx 4 0 486 or fx 2 12-15 E93')
+  else begin
+   P:=Pattern(CurPat);
+   if P=nil then Say('no memory for the pattern') else begin
+    for V:=N to I do begin
+     P^[V,Ord(Line[1])-49].Effect:=Pos(UpCase(Rest[1]),Hex)-1;
+     P^[V,Ord(Line[1])-49].Param:=(Pos(UpCase(Rest[2]),Hex)-1)*16+Pos(UpCase(Rest[3]),Hex)-1
+    end;
+    Say('command '+Upper(Rest)+' on channel '+Line+', rows '+Num(N,1)+' to '+Num(I,1))
+   end
+  end
  end
  else if (W='use') and IsNumber(Rest,V) and (V>=1) and (V<=T_MAXSMP) then begin
   if Song.Smp[V].Len=0 then Say('there is no sample '+Num(V,1)) else begin CurSmp:=V; Say('melody plays sample '+Num(V,1)+', '+Song.Smp[V].Name) end

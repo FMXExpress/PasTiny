@@ -157,6 +157,49 @@ def arranger():
     return bad
 
 
+def effects():
+    """The mixer's commands, measured on a pure tone loaded as a sample (needs numpy)."""
+    import math, wave
+    import numpy as np
+    exe = build('TRACKER.PAS')
+    w = wave.open(str(tmp / 'SINE.WAV'), 'wb'); w.setnchannels(1); w.setsampwidth(1); w.setframerate(16574)
+    w.writeframes(bytes(int(math.sin(2 * math.pi * 440 * i / 16574) * 100) + 128 for i in range(50000))); w.close()
+
+    def render(fx, notes='melody every 16 c3'):
+        lines = ['sample 10 SINE', 'tempo 125', notes] + fx + ['order 0', 'wav F', 'quit']
+        subprocess.run([str(exe)], input='\n'.join(lines) + '\n', capture_output=True, text=True, cwd=tmp)
+        f = wave.open(str(tmp / 'F.WAV')); r = f.getframerate()
+        d = np.frombuffer(f.readframes(f.getnframes()), dtype=np.uint8).astype(float) - 128
+        level = lambda t, dur: float(np.sqrt((d[int(t * r):int((t + dur) * r)] ** 2).mean()))
+
+        def pitch(t, n=1024):
+            x = d[int(t * r):int(t * r) + n] * np.hanning(n); big = abs(np.fft.rfft(x, 8 * n))
+            return float(np.fft.rfftfreq(8 * n, 1 / r)[big.argmax()])
+        return level, pitch
+    row, tick, bad = 0.12, 0.02, 0
+    checks = []
+    level, pitch = render([]); checks.append(('plain', abs(pitch(0.3) - 440) < 3 and level(0.2, 0.5) > 30))
+    level, pitch = render(['fx 4 0-15 486']); ps = [pitch(0.1 + k * 0.01, 512) for k in range(60)]
+    checks.append(('vibrato 4', min(ps) < 425 and max(ps) > 455))
+    level, pitch = render(['fx 4 0-15 78C']); ls = [level(0.05 + k * 0.01, 0.01) for k in range(150)]
+    checks.append(('tremolo 7', min(ls) < 12 and max(ls) > 30))
+    level, pitch = render(['fx 4 4 EC3'])
+    checks.append(('cut EC', level(4 * row + tick, tick * .9) > 30 and level(4 * row + 3.1 * tick, tick * .8) < 1))
+    level, pitch = render(['fx 4 0 ED3']); checks.append(('delay ED', level(0, 2.8 * tick) < 1 and level(3.1 * tick, 0.05) > 30))
+    level, pitch = render(['fx 4 4 E1F']); checks.append(('fine up E1', 468 < pitch(0.7) < 480))
+    level, pitch = render(['fx 4 4 E2F']); checks.append(('fine down E2', 406 < pitch(0.7) < 418))
+    level, pitch = render(['fx 4 4 EBF']); checks.append(('fine volume EB', 24 < level(0.7, 0.2) < 29))
+    level, pitch = render(['fx 4 0 486', 'fx 4 1-7 602']); checks.append(('vibrato and volume 6', level(0.85, 0.05) < 3))
+    level, pitch = render(['fx 4 8 330', 'fx 4 9-15 502'], 'melody every 8 c3 c2')
+    checks.append(('slide and volume 5', abs(pitch(11 * row) - 220) < 4 and level(15 * row, 0.05) < 3))
+    level, pitch = render(['K@0', 'bar 1', 'fx 1 0 E92'], 'melody clear')
+    checks.append(('retrigger E9', level(4 * tick, tick) > 1.5 * level(16 * row + 4 * tick, tick)))
+    for name, ok in checks:
+        if not ok: bad += 1; print('effects: wrong:', name)
+    print(f'effects: {len(checks)} commands measured on a tone, {bad} failures')
+    return bad
+
+
 def script():
     """The tracker run from a script, without the expert: commands, lines, melody, files."""
     import shutil
@@ -240,7 +283,7 @@ the beat expert BEAT.BIN is not there; type a line such as =HOUSE:T120
 
 
 if __name__ == '__main__':
-    bad = language() + tracker() + script() + arranger()
+    bad = language() + tracker() + script() + arranger() + effects()
     if '--model' in sys.argv:
         model('--show' in sys.argv)
     sys.exit(1 if bad else 0)

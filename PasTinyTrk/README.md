@@ -62,12 +62,34 @@ You can also type a line of the beat language directly, and the network is not a
 
 Channels 1 to 3 are the kick, the other drums, and the bass; channel 4 is free for a tune. A pattern is 64 rows, four bars. The nine samples (kick, snare, clap, two hats, bass, lead, two acid sounds) are computed at start, so there are no sample files. Songs are saved as standard `M.K.` modules and can be written out as WAV.
 
-Commands on the typing line (Enter opens it): `save`, `load`, `wav`, `new`, `clear`, `play`, `play song`, `stop`, `pattern N`, `order 0 0 1 2`, `copy N`, `bar N`, `bar all`, `rate N`, `title`, `show`, `row N`, `screen NAME`, `sample N NAME`, `use N`, `styles`, `tunes`, `help`, `quit`, and two for notes:
+Commands on the typing line (Enter opens it): `save`, `load`, `wav`, `new`, `clear`, `play`, `play song`, `stop`, `pattern N`, `order 0 0 1 2`, `copy N`, `bar N`, `bar all`, `rate N`, `title`, `show`, `row N`, `screen NAME`, `sample N NAME`, `use N`, `fx CH ROW CMD`, `styles`, `tunes`, `help`, `quit`, and two for notes:
 
 ```
 melody e3 . e3 . e3 . . .          a note every 2 rows of channel 4
 acid c2 c2! c3~ . c2 g2!           a 303 line on channel 3, a note a row
 ```
+
+`fx CHANNEL ROW COMMAND` puts a module command on a row or a range of rows: `fx 4 0-15 486` is vibrato on the melody's first bar, `fx 2 60-63 E93` a retriggered roll.
+
+| Command | What it does |
+|---|---|
+| `0xy` | arpeggio |
+| `1xx` `2xx` | slide up, down |
+| `3xx` | slide to the note |
+| `4xy` | vibrato, speed x depth y |
+| `5xy` `6xy` | the slide to the note, or the vibrato, goes on while the volume slides |
+| `7xy` | tremolo |
+| `9xx` | start the sample further in |
+| `Axy` | volume slide |
+| `Bxx` `Dxx` | jump to an order, break to a row |
+| `Cxx` | volume |
+| `E1x` `E2x` | fine slide up, down |
+| `E9x` | retrigger every x ticks |
+| `EAx` `EBx` | fine volume up, down |
+| `ECx` `EDx` | cut the note after x ticks, delay it x ticks |
+| `Fxx` | speed, or tempo from 32 |
+
+On the screen each instrument has a colour (kick red, snare yellow, clap magenta, hats cyan, bass green, lead blue, acid magenta) and commands are green.
 
 A recorded sound can be an instrument: `sample 10 VOICE` loads `VOICE.WAV` (8 or 16 bit, any rate, first channel) as sample 10, brought to the rate at which C-3 plays it as recorded and cut at 60,000 bytes, about 3.6 seconds. `melody` then plays that sample, at any pitch; `use 7` goes back to the lead. The sound is stored inside the saved module, as every sample of a module is.
 
@@ -139,7 +161,7 @@ Keep `BEAT.BIN` and `BEATS.TXT` beside the program. The DOS build needs `CWSDPMI
 
 ## What has been checked, and what has not
 
-Run `python3 tests/test_beat.py` for the first four rows, and add `--model` for the network scores.
+Run `python3 tests/test_beat.py` for the first five rows, and add `--model` for the network scores.
 
 | Check | Result |
 |---|---|
@@ -147,6 +169,7 @@ Run `python3 tests/test_beat.py` for the first four rows, and add `--model` for 
 | Lay, save, reload, render | 27 beats, resaved file identical |
 | Scripted session without the network | 24 lines, no failures |
 | Arranger without the network | four sentences to whole songs, no failures |
+| Mixer commands | 11 measured on a pure tone (pitch, level, timing), no failures |
 | DOS build under DOSBox-X (386) against the Linux build | `XMASACID.MOD` and `XMASACID.WAV` byte-identical |
 | Windows build | every unit compiles with Free Pascal's Win16 compiler; not linked, not run |
 

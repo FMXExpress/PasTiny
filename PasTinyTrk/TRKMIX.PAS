@@ -41,7 +41,10 @@ type TChan=record
  Pos:Longint; Frac,StepF:Word; StepI:Word;
  Vol:Integer; Period:Integer; Note:Byte; Active:Boolean;
  Eff,Par:Byte;
- Target:Integer; Glide:Byte             (* command 3: the period slid to, and how fast *)
+ Target:Integer; Glide:Byte;            (* command 3: the period slid to, and how fast *)
+ OutVol:Integer;                        (* Vol as it sounds in this tick: tremolo moves it *)
+ VibPos,VibSpd,VibDep,TremPos,TremSpd,TremDep:Byte;
+ Late,LateSmp:Byte                      (* ED: the note that waits, and its sample *)
 end;
 var Ch:array[0..T_CHANS-1] of TChan;
  Tick:Integer; Left:Longint;              (* bytes left in the tick *)
@@ -79,68 +82,142 @@ begin
  Playing:=True
 end;
 
+(* A quarter turn and back, as ProTracker has it: vibrato and tremolo read it. *)
+const Wave:array[0..31] of Byte=(0,24,49,74,97,120,141,161,180,197,212,224,235,244,250,253,
+ 255,253,250,244,235,224,212,197,180,161,141,120,97,74,49,24);
+
+(* Start the note of a cell with the sample the channel holds. *)
+procedure Trigger(var C:TChan; N:Byte);
+begin
+ C.Note:=N; C.Period:=Periods[N]; SetPeriod(C,C.Period);
+ C.Pos:=0; C.Frac:=0; C.Active:=(C.Data<>nil) and (C.Len>0); C.Target:=C.Period;
+ C.VibPos:=0; C.TremPos:=0
+end;
+
+procedure TakeSample(var C:TChan; S:Byte);
+begin
+ C.Data:=Song.Smp[S].Data; C.Len:=Song.Smp[S].Len;
+ C.LoopS:=Song.Smp[S].LoopStart; C.LoopL:=Song.Smp[S].LoopLen;
+ C.Vol:=Song.Smp[S].Volume
+end;
+
+procedure Louder(var C:TChan; By:Integer);
+begin
+ C.Vol:=C.Vol+By;
+ if C.Vol>64 then C.Vol:=64 else if C.Vol<0 then C.Vol:=0
+end;
+
 (* The row at tick 0: notes, samples and the commands that act at once. *)
 procedure StartRow;
-var C:Integer; P:PPattern; Cell:TCell;
+var C:Integer; P:PPattern; Cell:TCell; X,Y:Byte;
 begin
  if Single>=0 then PlayPat:=Single else PlayPat:=Song.Order[PlayOrder];
  if PlayPat<T_MAXPAT then P:=Song.Pat[PlayPat] else P:=nil;
  Jump:=False; NextOrder:=PlayOrder+1; NextRow:=0;
  for C:=0 to T_CHANS-1 do with Ch[C] do begin
   if P=nil then FillChar(Cell,SizeOf(Cell),0) else Cell:=P^[PlayRow,C];
-  Eff:=Cell.Effect; Par:=Cell.Param;
-  if (Eff=3) and Active and (Cell.Note>=1) and (Cell.Note<=T_NOTES) then begin
+  Eff:=Cell.Effect; Par:=Cell.Param; X:=Par shr 4; Y:=Par and 15; Late:=0;
+  if ((Eff=3) or (Eff=5)) and Active and (Cell.Note>=1) and (Cell.Note<=T_NOTES) then begin
    (* a slide to the note: the sound goes on, only its loudness is the new sample's *)
-   Target:=Periods[Cell.Note]; Note:=Cell.Note; if Par<>0 then Glide:=Par;
+   Target:=Periods[Cell.Note]; Note:=Cell.Note;
    if (Cell.Sample>=1) and (Cell.Sample<=T_MAXSMP) then Vol:=Song.Smp[Cell.Sample].Volume;
    Cell.Note:=0; Cell.Sample:=0
   end;
-  if (Cell.Sample>=1) and (Cell.Sample<=T_MAXSMP) then begin
-   Data:=Song.Smp[Cell.Sample].Data; Len:=Song.Smp[Cell.Sample].Len;
-   LoopS:=Song.Smp[Cell.Sample].LoopStart; LoopL:=Song.Smp[Cell.Sample].LoopLen;
-   Vol:=Song.Smp[Cell.Sample].Volume
+  if (Eff=3) and (Par<>0) then Glide:=Par;
+  if (Eff=$E) and (X=$D) and (Y>0) and (Cell.Note>=1) and (Cell.Note<=T_NOTES) then begin
+   (* ED: the note waits Y ticks; if the row is shorter than that it is not played *)
+   Late:=Cell.Note; LateSmp:=Cell.Sample; Cell.Note:=0; Cell.Sample:=0
   end;
-  if (Cell.Note>=1) and (Cell.Note<=T_NOTES) then begin
-   Note:=Cell.Note; Period:=Periods[Note]; SetPeriod(Ch[C],Period);
-   Pos:=0; Frac:=0; Active:=(Data<>nil) and (Len>0); Target:=Period
-  end;
+  if (Cell.Sample>=1) and (Cell.Sample<=T_MAXSMP) then TakeSample(Ch[C],Cell.Sample);
+  if (Cell.Note>=1) and (Cell.Note<=T_NOTES) then Trigger(Ch[C],Cell.Note)
+  else if Period<>0 then SetPeriod(Ch[C],Period);          (* what vibrato or arpeggio bent comes back *)
   case Eff of
+   $4: begin if X<>0 then VibSpd:=X; if Y<>0 then VibDep:=Y end;
+   $7: begin if X<>0 then TremSpd:=X; if Y<>0 then TremDep:=Y end;
    $9: if Active and (Cell.Note<>0) then begin
         Pos:=Longint(Par)*256; if Pos>=Len then Active:=False
        end;
    $B: begin NextOrder:=Par; NextRow:=0; Jump:=True end;
    $C: begin Vol:=Par; if Vol>64 then Vol:=64 end;
    $D: begin
-        NextRow:=(Par shr 4)*10+(Par and 15); if NextRow>=T_ROWS then NextRow:=0;
+        NextRow:=X*10+Y; if NextRow>=T_ROWS then NextRow:=0;
         Jump:=True
        end;
+   $E: case X of
+        $1: if Period<>0 then begin Period:=Period-Y; if Period<113 then Period:=113; SetPeriod(Ch[C],Period) end;
+        $2: if Period<>0 then begin Period:=Period+Y; if Period>856 then Period:=856; SetPeriod(Ch[C],Period) end;
+        $A: Louder(Ch[C],Y);
+        $B: Louder(Ch[C],-Y);
+        $C: if Y=0 then Vol:=0
+       end;
    $F: if Par<>0 then if Par<32 then Speed:=Par else Tempo:=Par
-  end
+  end;
+  OutVol:=Vol
  end
 end;
 
-(* The ticks of a row after the first: slides and arpeggio. *)
+(* The ticks of a row after the first: slides, arpeggio, vibrato, tremolo and the E commands that count ticks. *)
 procedure OtherTick;
-var C,N:Integer;
+var C,N,D:Integer; X,Y:Byte;
+
+ procedure Slide(var C:TChan);
+ begin
+  if C.Target=0 then Exit;
+  if C.Period<C.Target then begin C.Period:=C.Period+C.Glide; if C.Period>C.Target then C.Period:=C.Target end
+  else begin C.Period:=C.Period-C.Glide; if C.Period<C.Target then C.Period:=C.Target end;
+  SetPeriod(C,C.Period)
+ end;
+
+ (* the pitch wavers about the note; the note itself (Period) is not moved *)
+ procedure Vibrato(var C:TChan);
+ var D:Integer;
+ begin
+  if C.Period=0 then Exit;
+  D:=(Integer(Wave[C.VibPos and 31])*C.VibDep) div 128;
+  if C.VibPos>=32 then D:=-D;
+  SetPeriod(C,C.Period+D);
+  C.VibPos:=(C.VibPos+C.VibSpd) and 63
+ end;
+
+ procedure VolSlide(var C:TChan);
+ begin
+  if (C.Par shr 4)<>0 then Louder(C,C.Par shr 4) else Louder(C,-(C.Par and 15))
+ end;
+
 begin
- for C:=0 to T_CHANS-1 do with Ch[C] do case Eff of
-  $0: if (Par<>0) and (Note<>0) then begin
-       N:=Note;
-       case Tick mod 3 of 1: N:=N+(Par shr 4); 2: N:=N+(Par and 15) end;
-       if N>T_NOTES then N:=T_NOTES;
-       SetPeriod(Ch[C],Periods[N])
-      end;
-  $1: begin Period:=Period-Par; if Period<113 then Period:=113; SetPeriod(Ch[C],Period) end;
-  $2: begin Period:=Period+Par; if Period>856 then Period:=856; SetPeriod(Ch[C],Period) end;
-  $3: if Target<>0 then begin
-       if Period<Target then begin Period:=Period+Glide; if Period>Target then Period:=Target end
-       else begin Period:=Period-Glide; if Period<Target then Period:=Target end;
-       SetPeriod(Ch[C],Period)
-      end;
-  $A: begin
-       if (Par shr 4)<>0 then Vol:=Vol+(Par shr 4) else Vol:=Vol-(Par and 15);
-       if Vol>64 then Vol:=64 else if Vol<0 then Vol:=0
-      end
+ for C:=0 to T_CHANS-1 do with Ch[C] do begin
+  X:=Par shr 4; Y:=Par and 15;
+  case Eff of
+   $0: if (Par<>0) and (Note<>0) then begin
+        N:=Note;
+        case Tick mod 3 of 1: N:=N+X; 2: N:=N+Y end;
+        if N>T_NOTES then N:=T_NOTES;
+        SetPeriod(Ch[C],Periods[N])
+       end;
+   $1: begin Period:=Period-Par; if Period<113 then Period:=113; SetPeriod(Ch[C],Period) end;
+   $2: begin Period:=Period+Par; if Period>856 then Period:=856; SetPeriod(Ch[C],Period) end;
+   $3: Slide(Ch[C]);
+   $4: Vibrato(Ch[C]);
+   $5: begin Slide(Ch[C]); VolSlide(Ch[C]) end;
+   $6: begin Vibrato(Ch[C]); VolSlide(Ch[C]) end;
+   $A: VolSlide(Ch[C]);
+   $E: case X of
+        $9: if (Y<>0) and (Tick mod Y=0) and (Data<>nil) and (Len>0) then begin Pos:=0; Frac:=0; Active:=True end;
+        $C: if Tick=Y then Vol:=0;
+        $D: if (Late<>0) and (Tick=Y) then begin
+             if (LateSmp>=1) and (LateSmp<=T_MAXSMP) then TakeSample(Ch[C],LateSmp);
+             Trigger(Ch[C],Late); Late:=0
+            end
+       end
+  end;
+  OutVol:=Vol;
+  if Eff=$7 then begin
+   (* tremolo: the loudness wavers about the volume, which is not moved *)
+   D:=(Integer(Wave[TremPos and 31])*TremDep) div 64;
+   if TremPos>=32 then OutVol:=Vol-D else OutVol:=Vol+D;
+   if OutVol>64 then OutVol:=64 else if OutVol<0 then OutVol:=0;
+   TremPos:=(TremPos+TremSpd) and 63
+  end
  end
 end;
 
@@ -171,7 +248,7 @@ procedure AddChan(var C:TChan; N:Integer);
 var J:Integer; F:Longint;
 begin
  for J:=0 to N-1 do begin
-  Acc[J]:=Acc[J]+C.Data^[C.Pos]*C.Vol;
+  Acc[J]:=Acc[J]+C.Data^[C.Pos]*C.OutVol;
   F:=Longint(C.Frac)+C.StepF;
   C.Frac:=F and $FFFF; C.Pos:=C.Pos+C.StepI+(F shr 16);
   if C.Pos>=C.Len then
@@ -197,7 +274,7 @@ begin
   if N>Left then N:=Left;
   if N>Count-Done then N:=Count-Done;
   for J:=0 to N-1 do Acc[J]:=0;
-  for C:=0 to T_CHANS-1 do if Ch[C].Active and (Ch[C].Vol>0) then AddChan(Ch[C],N);
+  for C:=0 to T_CHANS-1 do if Ch[C].Active and (Ch[C].OutVol>0) then AddChan(Ch[C],N);
   for J:=0 to N-1 do begin
    (* four channels at full volume are 4 * 127 * 64; halve that and clip *)
    V:=Acc[J] div 128+128;
