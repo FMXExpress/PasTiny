@@ -1,0 +1,27 @@
+; A happy acid tune.    TRACKER < songs\HAPPY.TXT    writes HAPPY.MOD and HAPPY.WAV
+; The first line is the whole request: the mood expert picks the chords, how
+; busy the tune is and the tempo, the tune is invented by rule, and the beat
+; expert writes the drums.  The fx lines after it add vibrato to the long
+; notes, a tremolo in the breakdown and retriggered rolls before each turn.
+write me a happy acid tune
+pattern 1
+fx 4 25-31 485
+fx 4 49-55 485
+pattern 2
+fx 4 25-31 485
+fx 4 49-63 486
+fx 2 60-63 E93
+pattern 3
+fx 4 41-47 485
+fx 4 49-63 486
+pattern 4
+fx 4 25-31 485
+fx 4 49-55 485
+fx 2 60-63 E92
+pattern 5
+fx 4 0-15 76A
+fx 4 25-31 485
+fx 2 56-63 E93
+save HAPPY
+wav HAPPY
+quit
