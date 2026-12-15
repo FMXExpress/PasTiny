@@ -33,7 +33,10 @@ unit TRKARR;
 interface
 type TEmit=procedure(Line:String);
 var ArrWhy:String;                         (* why no song was made, or what was chosen *)
-(* Is this sentence a request for a whole song? *)
+(* The tunes of the file by their first names, with commas between; '' if there are none. *)
+function TuneNames(TuneFile:String):String;
+(* Is this sentence a request for a whole song?  It is if it says song or
+   carol, names a tune, or has a word that tunes share, such as christmas. *)
 function WantsSong(Request,TuneFile:String):Boolean;
 (* False and ArrWhy if no tune could be had.  Emit must be a far procedure. *)
 function Arrange(Request,TuneFile:String; Emit:TEmit):Boolean;
@@ -47,7 +50,8 @@ const
   'c2 . c2 c3! . c2 . c2! c2 . c3~ c2~ . c2 a#2! g2~',        (* a sparser one *)
   'c2! - - c3~ - - c2~ - c2 c2 c3! - a#2~ - g2~ -');          (* long slides *)
 type TBarText=String[100];
-var Chord:array[0..MAXBARS-1] of String[4];
+var Tagged:Boolean;                        (* PickTune: the sentence had a word tunes share *)
+ Chord:array[0..MAXBARS-1] of String[4];
  Tune:array[0..MAXBARS-1] of TBarText;
  Bars:Integer;
 
@@ -100,9 +104,9 @@ end;
 (* Which tune of the file the sentence asks for: its number from 1, or 0.
    Sure is whether the sentence named it. *)
 function PickTune(Q,TuneFile:String; var Sure:Boolean):Integer;
-var F:Text; S,Name,Names,Tags:String; Tempo,N,ByName,Tagged,Sum,I,K:Integer;
+var F:Text; S,Name,Names,Tags:String; Tempo,N,ByName,NTag,Sum,I,K:Integer;
 begin
- PickTune:=0; Sure:=False; ByName:=0; Tagged:=0; N:=0;
+ PickTune:=0; Sure:=False; ByName:=0; NTag:=0; N:=0; Tagged:=False;
  Assign(F,TuneFile); {$I-}Reset(F);{$I+}
  if IOResult<>0 then Exit;
  while not Eof(F) do begin
@@ -110,17 +114,18 @@ begin
   if Header(S,Name,Tempo,Names,Tags) then begin
    Inc(N);
    if (ByName=0) and HasAny(Q,Names) then ByName:=N;
-   if HasAny(Q,Tags) then Inc(Tagged)
+   if HasAny(Q,Tags) then Inc(NTag)
   end
  end;
  Close(F);
  if N=0 then Exit;
+ Tagged:=NTag>0;
  if ByName<>0 then begin PickTune:=ByName; Sure:=True; Exit end;
  (* no name: the letters of the sentence choose, among the tunes whose
     shared words it has, or among them all *)
  Sum:=0; for I:=1 to Length(Q) do Sum:=(Sum+Ord(Q[I])) mod 1000;
- if Tagged=0 then begin PickTune:=Sum mod N+1; Exit end;
- K:=Sum mod Tagged+1; N:=0;
+ if NTag=0 then begin PickTune:=Sum mod N+1; Exit end;
+ K:=Sum mod NTag+1; N:=0;
  Reset(F);
  while not Eof(F) do begin
   ReadLn(F,S);
@@ -132,13 +137,30 @@ begin
  Close(F)
 end;
 
+function TuneNames(TuneFile:String):String;
+var F:Text; S,Name,Names,Tags,R:String; Tempo:Integer;
+begin
+ TuneNames:=''; R:='';
+ Assign(F,TuneFile); {$I-}Reset(F);{$I+}
+ if IOResult<>0 then Exit;
+ while not Eof(F) do begin
+  ReadLn(F,S);
+  if Header(S,Name,Tempo,Names,Tags) then begin
+   if Pos(',',Names)>0 then Names:=Copy(Names,1,Pos(',',Names)-1);
+   Names:=CleanRequest(Names);
+   if Length(R)+Length(Names)<230 then begin if R<>'' then R:=R+', '; R:=R+Names end
+  end
+ end;
+ Close(F); TuneNames:=R
+end;
+
 function WantsSong(Request,TuneFile:String):Boolean;
 var Q:String; Sure:Boolean;
 begin
  Q:=CleanRequest(Request);
  WantsSong:=Has(Q,'song') or Has(Q,'carol');
  if not (Has(Q,'song') or Has(Q,'carol')) then
-  if PickTune(Q,TuneFile,Sure)<>0 then WantsSong:=Sure
+  if PickTune(Q,TuneFile,Sure)<>0 then WantsSong:=Sure or Tagged
 end;
 
 (* Read tune number Want: its bars into Chord and Tune. *)

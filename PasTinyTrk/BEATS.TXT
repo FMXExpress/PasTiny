@@ -3,7 +3,7 @@
 ; B bass (a note before each hit).  /p every p steps, /p+o the same from step o, @s one step.
 ; Without words a pattern is asked for by its name.  Add your own: the expert is steered
 ; to the pattern whose words are in the request, so a new one needs no training.
-HOUSE T125:K/4:S/8+4:H/4+2:BC2/4+2 house, four on the floor
+HOUSE T125:K/4:S/8+4:H/4+2:BC2/4+2 house, four on the floor, edm, dance
 TECHNO T135:K/4:C/8+4:H/2:BA1/4+2,A1@15
 TRANCE T138:K/4:C/8+4:O/4+2:BA1/4+2,A1/4+3
 ACID T126:K/4:C/8+4:H/2:O/4+2 acid, 303

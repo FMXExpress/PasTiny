@@ -4,7 +4,7 @@
 ; CHORD is a root, or two roots for the two halves of the bar.  Tunes are in C.
 
 ; Jingle Bells, the chorus (J. Pierpont, 1857)
-=JINGLE 132 jingle bells, jingle | christmas, xmas, holiday
+=JINGLE 132 jingle bells, jingle | christmas, christmassy, xmas, holiday, festive
 C   e3:4 e3:4 e3:8
 C   e3:4 e3:4 e3:8
 C   e3:4 g3:4 c3:6 d3:2
@@ -23,7 +23,7 @@ G   g3:4 g3:4 f3:4 d3:4
 C   c3:16
 
 ; Silent Night (F. X. Gruber, 1818), each bar of three stretched to a bar of four
-=SILENT 122 silent night | christmas, xmas, holiday
+=SILENT 122 silent night | christmas, christmassy, xmas, holiday, festive
 C   g2:6 a2:2 g2:8
 C   e2:16
 C   g2:6 a2:2 g2:8
@@ -50,7 +50,7 @@ C   c2:16
 C   c2:16
 
 ; Joy to the World ("Antioch", arr. L. Mason, 1839)
-=JOY 136 joy to the world | christmas, xmas, holiday
+=JOY 136 joy to the world | christmas, christmassy, xmas, holiday, festive
 C   c3:4 b2:3 a2:1 g2:6 f2:2
 C   e2:4 d2:4 c2:6 g2:2
 FG  a2:6 a2:2 b2:6 b2:2
@@ -63,7 +63,7 @@ CG  g2:3 f2:1 e2:2 f2:2 e2:4 d2:4
 C   c2:16
 
 ; Deck the Halls (Welsh, traditional)
-=DECK 134 deck the halls, deck the hall | christmas, xmas, holiday
+=DECK 134 deck the halls, deck the hall | christmas, christmassy, xmas, holiday, festive
 C   g2:6 f2:2 e2:4 d2:4
 C   c2:4 d2:4 e2:4 c2:4
 GC  d2:2 e2:2 f2:2 d2:2 e2:6 d2:2
@@ -101,7 +101,7 @@ FG  c3:6 a2:2 a2:4 g2:4
 C   c3:16
 
 ; God Rest Ye Merry, Gentlemen (English, traditional), in A minor
-=GODREST 140 god rest ye merry gentlemen, god rest you merry gentlemen, god rest ye | christmas, xmas, holiday
+=GODREST 140 god rest ye merry gentlemen, god rest you merry gentlemen, god rest ye | christmas, christmassy, xmas, holiday, festive
 A  a2:4 e3:4 e3:4 d3:4
 FG c3:4 b2:4 a2:4 g2:4
 AD a2:4 b2:4 c3:4 d3:4

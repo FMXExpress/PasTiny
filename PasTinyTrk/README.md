@@ -17,6 +17,21 @@ BC2/4+2
 
 The second line of each pair is what the network wrote. The tracker compiles it, checks it against the request, and lays it into the pattern.
 
+## What to type first
+
+Press Enter and type one of these. None needs anything else from this page.
+
+| Type | You get |
+|---|---|
+| `edm christmas song` | a whole song: a carol the tracker picks, a house beat |
+| `acid jingle bells` | that tune, with an acid line |
+| `techno silent night at 140 bpm` | that tune, that style, that tempo |
+| `make a house beat at 128 bpm` | one pattern of drums and bass |
+| `kick every 4` | one change to the pattern on the screen |
+| `styles`, `tunes` | the names that can be asked for |
+
+Then `play song` to hear it and `save NAME` to keep it. A sentence the tracker cannot read is refused with these examples in the answer.
+
 ## How a sentence becomes a beat
 
 The patterns themselves are not in the network. They are a table, `BEATS.TXT`, one line a style:

@@ -324,7 +324,7 @@ begin
 end;
 
 procedure Help;
-const Lines:array[1..21] of String[78]=(
+const Lines:array[1..22] of String[78]=(
  'PasTinyTrk: a four channel tracker that takes beats in plain words',
  '',
  'In the pattern   arrows, PgUp, PgDn, Home, End, Tab move',
@@ -332,7 +332,8 @@ const Lines:array[1..21] of String[78]=(
  '   0-9 a-f in the sample and command columns     Del or . clears',
  '   [ ]  octave     < >  sample     - +  pattern     Space  play or stop',
  '',
- 'Enter opens the line.  Type what you want the drums and the bass to do:',
+ 'Enter opens the line.  A whole song:  acid christmas song    techno silent night',
+ 'or what the drums and the bass should do:',
  '   make a house beat at 128 bpm          fast techno beat with no hats',
  '   kick every 4 and snare on beats 2 and 4     bass c2 on the offbeats',
  '   dnb groove with a fill                tempo 140',
@@ -343,13 +344,13 @@ const Lines:array[1..21] of String[78]=(
  '   play, play song, stop    rate 11025',
  '   melody e3 . e3 . e3 . . .     a note every 2 rows of channel 4',
  '   melody every 4 from 32 c3 d3 e3      . is a rest, melody clear empties it',
- '   acid c2 c2! c3~ . c2 g2!   a 303 line     write me an acid christmas song',
+ '   acid c2 c2! c3~ . c2 g2!   a 303 line     styles, tunes: what can be asked for',
  'The patterns the expert starts from are in BEATS.TXT; add your own there.',
  'Press a key.');
 var I:Integer;
 begin
  for I:=1 to 25 do PutPad(1,I,80,'',A_TEXT);
- for I:=1 to 21 do if I=1 then PutAt(3,I+1,Lines[I],A_BEAT) else PutAt(3,I+1,Lines[I],A_TEXT);
+ for I:=1 to 22 do if I=1 then PutAt(3,I+1,Lines[I],A_BEAT) else PutAt(3,I+1,Lines[I],A_TEXT);
  Show(0,0);
  repeat SndPoll until KeyHit or Closing;
  if KeyHit then I:=GetKey;
@@ -445,6 +446,15 @@ begin
   Say(Line)
  end
  else if (W='title') and (Rest<>'') then begin Song.Title:=Copy(Rest,1,20); Say('title: '+Song.Title) end
+ else if (W='tunes') and (Rest='') then begin
+  Line:=TuneNames(HomeDir+'TUNES.TXT'); if Line='' then Line:=TuneNames('TUNES.TXT');
+  if Line='' then Say('TUNES.TXT is missing') else Say('tunes: '+Line)
+ end
+ else if (W='styles') and (Rest='') then begin
+  Line:='styles:';
+  for I:=1 to BankCount do if Length(Line)+Length(Bank[I].Name)<240 then Line:=Line+' '+Lower(Bank[I].Name);
+  Say(Line)
+ end
  else if (W='song') and (Rest<>'') then MakeSong(Rest)
  else if WantsSong(S,HomeDir+'TUNES.TXT') or WantsSong(S,'TUNES.TXT') then MakeSong(S)
  else if W='melody' then Melody(Rest)
@@ -468,7 +478,7 @@ begin
     Pause(True);
     if Ask(Q,Line) then begin
      if AskSecond then LayLine(Line,'(second choice) ') else LayLine(Line,'')
-    end else Say('not understood: '+AskWhy);
+    end else Say('not understood ('+AskWhy+').  Try: acid christmas song / make a house beat at 128 bpm / kick every 4 / styles / tunes');
     Pause(False)
    end
   end
@@ -587,7 +597,7 @@ begin
  end else begin
   SysOpen;
   HaveSound:=SndOpen;
-  Answer:='Enter: ask for a beat, such as "make a house beat at 128 bpm".  F1: help.';
+  Answer:='Enter, then type: acid christmas song   or   make a house beat at 128 bpm   (F1: help)';
   repeat
    SndPoll;
    if Playing and ((PlayRow<>SeenRow) or (PlayPat<>SeenPat)) then begin
