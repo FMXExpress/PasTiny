@@ -38,13 +38,20 @@ type
   (* 0 nothing; drums 1 a hit; bass 1..36, semitones from C1 plus one *)
   Cell:array[0..BL_TRACKS-1,0..BL_STEPS-1] of Byte
  end;
- TBankEntry=record Name:String[12]; Line:String[100] end;
+ (* Words: what a request calls the pattern, cleaned, with commas between *)
+ TBankEntry=record Name:String[12]; Line:String[100]; Words:String[60] end;
 var
  Bank:array[1..BL_MAXBANK] of TBankEntry; BankCount:Integer;
+ (* The request being answered, cleaned.  The guide reads it: a line may
+    only start from a pattern the request names, and only set a tempo the
+    request gives.  Empty: the guide knows of no request and allows both. *)
+ GuideRequest:String;
 
 (* Read the bank.  False if the file cannot be read or holds a bad line. *)
 function LoadBank(FileName:String):Boolean;
 function FindStyle(Name:String):Integer;
+(* Does the request ask for pattern J by one of its words? *)
+function Named(var Request:String; J:Integer):Boolean;
 (* What the expert is asked: small letters, digits, '#' and single spaces. *)
 function CleanRequest(S:String):String;
 (* 0: cannot become a valid line; 1: a start of one; 2: a whole line. *)
@@ -66,6 +73,34 @@ var I:Integer;
 begin
  FindStyle:=0;
  for I:=1 to BankCount do if Bank[I].Name=Name then begin FindStyle:=I; Exit end
+end;
+
+(* Is W a whole word of the request? *)
+function HasWord(Q,W:String):Boolean;
+begin HasWord:=Pos(' '+W+' ',' '+Q+' ')>0 end;
+
+function Named(var Request:String; J:Integer):Boolean;
+var S:String; P:Integer;
+begin
+ Named:=True; S:=Bank[J].Words;
+ repeat
+  P:=Pos(',',S);
+  if P=0 then begin if HasWord(Request,S) then Exit end
+  else begin
+   if HasWord(Request,Copy(S,1,P-1)) then Exit;
+   Delete(S,1,P)
+  end
+ until P=0;
+ Named:=False
+end;
+
+(* Does the request ask for any pattern of the bank? *)
+function NamesAny(var Request:String):Boolean;
+var J:Integer;
+begin
+ NamesAny:=True;
+ for J:=1 to BankCount do if Named(Request,J) then Exit;
+ NamesAny:=False
 end;
 
 function CleanRequest(S:String):String;
@@ -163,6 +198,27 @@ begin
  end
 end;
 
+(* A tempo the line sets must be one the request gives: its number, or 80
+   for "slow" and 160 for "fast".  0, 1 or 2 like the other states. *)
+function AskedTempo(S:String):Integer;
+var Q,W:String; P,St,Best:Integer;
+begin
+ AskedTempo:=TempoState(S);
+ if (GuideRequest='') or (S='') or (TempoState(S)=0) then Exit;
+ Best:=0; Q:=GuideRequest;
+ if HasWord(Q,'slow') then Q:=Q+' 80';
+ if HasWord(Q,'fast') then Q:=Q+' 160';
+ repeat
+  P:=Pos(' ',Q);
+  if P=0 then W:=Q else begin W:=Copy(Q,1,P-1); Delete(Q,1,P) end;
+  if TempoState(W)=2 then begin
+   if W=S then St:=2 else if Copy(W,1,Length(S))=S then St:=1 else St:=0;
+   if St>Best then Best:=St
+  end
+ until P=0;
+ AskedTempo:=Best
+end;
+
 function WordState(S,W:String):Integer;
 begin
  if S=W then WordState:=2
@@ -175,8 +231,9 @@ var I,St:Integer;
 begin
  St:=0;
  for I:=1 to BankCount do begin
-  if Bank[I].Name=S then St:=2
-  else if (St=0) and (Copy(Bank[I].Name,1,Length(S))=S) then St:=1
+  if (GuideRequest='') or Named(GuideRequest,I) then
+   if Bank[I].Name=S then St:=2
+   else if (St=0) and (Copy(Bank[I].Name,1,Length(S))=S) then St:=1
  end;
  StyleState:=St
 end;
@@ -184,14 +241,15 @@ end;
 function TrackOf(C:Char):Integer;
 begin TrackOf:=Pos(C,TrackLetters)-1 end;
 
-function ItemState(S:String):Integer;
+(* Own: an item of the expert's line, not of a pattern in the bank *)
+function ItemState(S:String; Own:Boolean):Integer;
 var A,B:Integer;
 begin
  ItemState:=0;
  if S='' then begin ItemState:=1; Exit end;
  case S[1] of
   '=': ItemState:=StyleState(Copy(S,2,255));
-  'T': ItemState:=TempoState(Copy(S,2,255));
+  'T': if Own then ItemState:=AskedTempo(Copy(S,2,255)) else ItemState:=TempoState(Copy(S,2,255));
   '-': if Length(S)=1 then ItemState:=1
        else if (Length(S)=2) and (TrackOf(S[2])>=0) then ItemState:=2;
   '!': begin
@@ -203,22 +261,25 @@ begin
  end
 end;
 
-function LineState(S:String):Integer;
+function LineOf(S:String; Own:Boolean):Integer;
 var P:Integer; First:Boolean;
 begin
- LineState:=0; First:=True;
+ LineOf:=0; First:=True;
+ (* a line that answers a request starts from a pattern exactly when the request names one *)
+ if Own and (GuideRequest<>'') and (S<>'') and ((S[1]='=')<>NamesAny(GuideRequest)) then Exit;
  repeat
   P:=Pos(':',S);
-  if P=0 then begin
-   if (S<>'') and (S[1]='=') and not First then Exit;     (* a style only starts a line *)
-   LineState:=ItemState(S)
-  end else begin
-   if (S[1]='=') and not First then Exit;
-   if ItemState(Copy(S,1,P-1))<>2 then Exit;
+  if (S<>'') and (S[1]='=') and not First then Exit;       (* a pattern only starts a line *)
+  if P=0 then LineOf:=ItemState(S,Own)
+  else begin
+   if ItemState(Copy(S,1,P-1),Own)<>2 then Exit;
    Delete(S,1,P); First:=False
   end
  until P=0
 end;
+
+function LineState(S:String):Integer;
+begin LineState:=LineOf(S,True) end;
 
 function Viable(var Answer:String; C:Char):Boolean;
 begin
@@ -302,10 +363,11 @@ begin
 end;
 
 function Compile(Line:String; var Beat:TBeat):Boolean;
-var W:TWork; T:Integer;
+var W:TWork; T:Integer; Keep:String;
 begin
  Compile:=False; FillChar(Beat,SizeOf(Beat),0);
- if LineState(Line)<>2 then Exit;
+ Keep:=GuideRequest; GuideRequest:=''; T:=LineOf(Line,True); GuideRequest:=Keep;
+ if T<>2 then Exit;
  W.Tempo:=0;
  for T:=0 to BL_TRACKS-1 do begin W.Has[T]:=False; W.Touched[T]:=False; W.Body[T]:='' end;
  if not ApplyItems(Line,W,0) then Exit;
@@ -334,42 +396,102 @@ begin
  TrackText:=R
 end;
 
-(* Is W a whole word of the request? *)
-function HasWord(Q,W:String):Boolean;
-begin HasWord:=Pos(' '+W+' ',' '+Q+' ')>0 end;
+(* The whole numbers written in a line, without the octaves of its notes. *)
+procedure LineNumbers(var Line:String; var N:array of Integer; var Count:Integer);
+var I,V:Integer;
+begin
+ Count:=0; I:=1;
+ while I<=Length(Line) do
+  if (Line[I]>='0') and (Line[I]<='9') then begin
+   if (I>1) and ((Line[I-1]='#') or ((Line[I-1]>='A') and (Line[I-1]<='G') and (I>2) and
+      ((Line[I-2]='B') or (Line[I-2]=',')))) then Inc(I)                 (* C2, D#1 *)
+   else begin
+    V:=NumAt(Line,I);
+    if Count<=High(N) then begin N[Count]:=V; Inc(Count) end
+   end
+  end else Inc(I)
+end;
 
 function Passes(Request,Line:String; var Why:String):Boolean;
-var Beat:TBeat; S:String; P,J:Integer; Seen:Boolean;
+var Beat:TBeat; S,W,Prev,Q:String; P,J,K,V,Code,Count:Integer; Beats,Found,WithStyle:Boolean;
+ N:array[0..39] of Integer; Need:array[0..BL_TRACKS-1] of Boolean;
 begin
  Passes:=False; Why:='';
  if Line='' then begin Why:='no line'; Exit end;
  if not Compile(Line,Beat) then begin Why:='not a line of the language'; Exit end;
- (* a tempo the line sets must be one the request names; slow and fast are 80 and 160 *)
+ WithStyle:=Line[1]='=';
+ (* a pattern the request names must be used, and one it does not name must not *)
+ if WithStyle then begin
+  P:=Pos(':',Line); if P=0 then P:=Length(Line)+1;
+  J:=FindStyle(Copy(Line,2,P-2));
+  if not Named(Request,J) then begin Why:='that pattern was not asked for'; Exit end
+ end else if NamesAny(Request) then begin Why:='the pattern that was named is missing'; Exit end;
+ (* a tempo the line sets must be one the request gives; slow and fast are 80 and 160 *)
  P:=0;
- if Copy(Line,1,1)='T' then P:=2 else if Pos(':T',Line)>0 then P:=Pos(':T',Line)+2;
+ if Line[1]='T' then P:=2 else if Pos(':T',Line)>0 then P:=Pos(':T',Line)+2;
  if P>0 then begin
   S:=''; while (P<=Length(Line)) and (Line[P]>='0') and (Line[P]<='9') do begin S:=S+Line[P]; Inc(P) end;
   if not (HasWord(Request,S) or ((S='80') and HasWord(Request,'slow'))
      or ((S='160') and HasWord(Request,'fast'))) then begin Why:='tempo '+S+' was not asked for'; Exit end
  end
- (* a tempo that was asked for must be in the line *)
  else if HasWord(Request,'bpm') or HasWord(Request,'tempo') then begin Why:='the tempo is missing'; Exit end;
- (* a style the request names outright must be the one used *)
- Seen:=False;
- for J:=1 to BankCount do begin
-  S:=Bank[J].Name;
-  for P:=1 to Length(S) do S[P]:=Chr(Ord(S[P])+32);
-  if HasWord(Request,S) then begin
-   Seen:=True;
-   if Pos('='+Bank[J].Name,Line)=1 then begin Passes:=True; Exit end
+ (* Word by word: every number typed must be in the line ("beats 2 and 4"
+    are steps 4 and 12), every note typed too, and a track that is named
+    must be set or taken out.  The words of the pattern's own name are not
+    tracks ("drum and bass"). *)
+ Q:=Request;
+ if WithStyle then begin
+  S:=Bank[J].Words+',';
+  while S<>'' do begin
+   P:=Pos(',',S); W:=Copy(S,1,P-1); Delete(S,1,P);
+   K:=Pos(' '+W+' ',' '+Q+' ');
+   if K>0 then begin Delete(Q,K,Length(W)); Insert('*',Q,K) end
   end
  end;
- if Seen then begin Why:='not the style that was named'; Exit end;
+ LineNumbers(Line,N,Count);
+ for K:=0 to BL_TRACKS-1 do Need[K]:=False;
+ Beats:=False; Prev:=''; Q:=Q+' ';
+ while Q<>'' do begin
+  P:=Pos(' ',Q); W:=Copy(Q,1,P-1); Delete(Q,1,P);
+  Val(W,V,Code);
+  if (Code=0) and (W<>'') then begin
+   if Beats then V:=(V-1)*4;
+   Found:=False;
+   for K:=0 to Count-1 do if (N[K]=V) and not Found then begin N[K]:=-1; Found:=True end;
+   if not Found then begin Why:='the number '+W+' is missing'; Exit end
+  end
+  else begin
+   (* "on beats 2 and 4", but not "a rock beat 120 bpm" *)
+   if W<>'and' then Beats:=((W='beat') or (W='beats')) and (Prev='on');
+   if (Length(W)>=2) and (Length(W)<=3) and (W[1]>='a') and (W[1]<='g') and (W[Length(W)]>='1')
+      and (W[Length(W)]<='3') and ((Length(W)=2) or (W[2]='#')) then begin
+    S:=W; S[1]:=UpCase(S[1]);
+    if Pos(S,Line)=0 then begin Why:='the note '+W+' is missing'; Exit end
+   end;
+   if (W='kick') then Need[BL_KICK]:=True;
+   if (W='snare') then Need[BL_SNARE]:=True;
+   if (W='clap') or (W='claps') then Need[BL_CLAP]:=True;
+   if (W='hat') or (W='hats') or (W='hihat') or (W='hihats') then
+    if Prev='open' then Need[BL_OPEN]:=True else Need[BL_HAT]:=True;
+   if (W='bass') or (W='bassline') then Need[BL_BASS]:=True;
+   if W='fill' then begin
+    if (Prev='snare') and (Pos(':S',':'+Line)=0) and (Pos('-S',Line)=0) then Need[BL_SNARE]:=False;
+    if Pos('!FILL',Line)=0 then begin Why:='the fill is missing'; Exit end
+   end
+  end;
+  Prev:=W
+ end;
+ for K:=0 to BL_TRACKS-1 do if Need[K] then begin
+  S:=TrackLetters[K+1];
+  if (Pos(':'+S,':'+Line)=0) and (Pos('-'+S,Line)=0) then begin
+   Why:='nothing is done about the track '+S; Exit
+  end
+ end;
  Passes:=True
 end;
 
 function LoadBank(FileName:String):Boolean;
-var F:Text; S,Name:String; P,Err:Integer; W:TWork; T:Integer;
+var F:Text; S,Name,Rest,One,Words:String; P,Err:Integer; T:Integer;
 begin
  LoadBank:=False; BankCount:=0;
  Assign(F,FileName); {$I-}Reset(F); Err:=IOResult;{$I+}
@@ -379,12 +501,24 @@ begin
   while (S<>'') and (S[Length(S)] in [' ',#13,#9]) do Delete(S,Length(S),1);
   if (S<>'') and (S[1]<>';') then begin
    P:=Pos(' ',S);
-   if (P<2) or (P>13) or (Length(S)-P>100) or (BankCount=BL_MAXBANK) then begin Close(F); Exit end;
+   if (P<2) or (P>13) or (BankCount=BL_MAXBANK) then begin Close(F); Exit end;
    Name:=Copy(S,1,P-1); Delete(S,1,P);
    for T:=1 to Length(Name) do if not (Name[T] in ['A'..'Z','0'..'9']) then begin Close(F); Exit end;
    (* a pattern is a line without a style of its own *)
-   if (LineState(S)<>2) or (Pos('=',S)>0) or (FindStyle(Name)<>0) then begin Close(F); Exit end;
-   Inc(BankCount); Bank[BankCount].Name:=Name; Bank[BankCount].Line:=S
+   P:=Pos(' ',S);
+   if P=0 then begin Words:=Name; for T:=1 to Length(Words) do if Words[T]>='A' then Words[T]:=Chr(Ord(Words[T])+32) end
+   else begin
+    (* the words: cleaned one by one, commas kept *)
+    Rest:=Copy(S,P+1,255); S:=Copy(S,1,P-1); Words:='';
+    repeat
+     T:=Pos(',',Rest);
+     if T=0 then One:=CleanRequest(Rest) else begin One:=CleanRequest(Copy(Rest,1,T-1)); Delete(Rest,1,T) end;
+     if One<>'' then begin if Words<>'' then Words:=Words+','; Words:=Words+One end
+    until T=0;
+    if (Words='') or (Length(Words)>60) then begin Close(F); Exit end
+   end;
+   if (LineOf(S,False)<>2) or (Pos('=',S)>0) or (FindStyle(Name)<>0) then begin Close(F); Exit end;
+   Inc(BankCount); Bank[BankCount].Name:=Name; Bank[BankCount].Line:=S; Bank[BankCount].Words:=Words
   end
  end;
  Close(F);
@@ -392,5 +526,5 @@ begin
 end;
 
 begin
- BankCount:=0
+ BankCount:=0; GuideRequest:=''
 end.

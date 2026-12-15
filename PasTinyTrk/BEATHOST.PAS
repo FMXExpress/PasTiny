@@ -56,6 +56,7 @@ begin
  while not Eof do begin
   ReadLn(Q); Q:=CleanRequest(Q);
   if Q<>'' then begin
+   if Assigned(Guide) then GuideRequest:=Q else GuideRequest:='';
    Think(Q,Raw,Tokens,nil,nil); A:=Raw;
    if Passes(Q,A,Why) then Show(A,'')
    else begin

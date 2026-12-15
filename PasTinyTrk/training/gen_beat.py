@@ -32,37 +32,32 @@ from pathlib import Path
 
 ORDER = 'TKSCHOB'
 def load_bank():
-    """BEATS.TXT: the patterns themselves, which the expert never writes."""
-    bank = {}
+    """BEATS.TXT: the patterns themselves, which the expert never writes, and the words that ask for them."""
+    bank = {}; styles = {}; aliases = {}
     for ln in open(Path(__file__).resolve().parents[1] / 'BEATS.TXT'):
         if ln.strip() and not ln.startswith(';'):
-            name, line = ln.split(); bank[name] = line
-    return bank
+            name, line, *rest = ln.strip().split(' ', 2); bank[name] = line
+            words = [w.strip() for w in rest[0].split(',')] if rest else [name.lower()]
+            styles[words[0]] = name; aliases[words[0]] = words[1:]
+    return bank, styles, aliases
 
 
-BANK = load_bank()
-# what a style is called in a request -> its name in the bank
-STYLES = {'hip hop': 'HIPHOP', 'boom bap': 'BOOMBAP', 'drum and bass': 'DNB', 'bossa nova': 'BOSSA'}
-for _n in BANK:
-    if _n not in STYLES.values():
-        STYLES[_n.lower()] = _n
-# other names for a style, as the cleaned request has them
-ALIASES = {
-    'hip hop': ['hiphop', 'rap'], 'drum and bass': ['dnb', 'drum n bass', 'drum bass'], 'lofi': ['lo fi', 'chill'],
-    'reggaeton': ['dembow'], 'salsa': ['clave', 'latin'], 'jazz': ['swing'], 'blues': ['shuffle'],
-    'simple': ['basic', 'plain', 'standard'], 'bossa nova': ['bossa'], 'house': ['four on the floor'],
-    'synthwave': ['retro', 'eighties'], 'garage': ['two step'], 'metal': ['heavy metal'],
-}
+# the patterns; what a style is called in a request -> its name in the bank; its other names
+BANK, STYLES, ALIASES = load_bank()
 NAMES = {'K': ['kick', 'kick drum'], 'S': ['snare', 'snare drum'], 'C': ['clap', 'claps'],
          'H': ['hats', 'hi hats', 'hat', 'hihat'], 'O': ['open hats', 'open hat'], 'B': ['bass', 'bassline']}
 NOTES = [n + o for o in '123' for n in ('c', 'c#', 'd', 'd#', 'e', 'f', 'f#', 'g', 'g#', 'a', 'a#', 'b')]
 BEAT = '(beat|groove|rhythm|pattern|drum beat|drum pattern|loop)'
 LEADS = ['(make|give me|write|play|create|i want|do|) (a |)%s ' + BEAT, '%s ' + BEAT, '%s', 'some %s',
-         '(make|write|play) (me |)(a |)%s ' + BEAT, '(a |)%s ' + BEAT + ' please']
-HELD_LEADS = ['can you do a %s beat', 'let me hear some %s', 'something like %s', '%s drums', 'lets have a %s groove',
-              'how about a %s beat', 'drop a %s beat', 'i need a %s rhythm', 'start a %s pattern', 'put down a %s beat']
-COMP_LEADS = ['', '', '', 'beat with ', 'make a beat with ', 'pattern with ', 'i want ', 'give me ', 'put ']
-HELD_COMP_LEADS = ['lets have ', 'try ', 'now ', 'a groove with ', 'use ']
+         '(make|write|play) (me |)(a |)%s ' + BEAT, '(a |)%s ' + BEAT + ' please',
+         'can you (do|make|play) a %s ' + BEAT, 'let me hear some %s', 'something like %s', '%s drums',
+         'lets have a %s ' + BEAT, 'how about (a |some )%s( beat|)', '(drop|put down|start|lay down) a %s ' + BEAT,
+         'i need a %s ' + BEAT]
+HELD_LEADS = ['could i get a %s beat', 'time for some %s', 'play me something %s', '%s style drums', 'i feel like %s',
+              'kick off a %s groove', 'we need a %s beat', 'load a %s pattern', 'show me a %s rhythm', 'go %s']
+COMP_LEADS = ['', '', '', '', 'beat with ', 'make a beat with ', 'pattern with ', 'i want ', 'give me ', 'put ',
+              'lets have ', 'try ', 'now ', 'a groove with ', 'use ']
+HELD_COMP_LEADS = ['set ', 'i would like ', 'can i get ', 'go with ', 'next ']
 
 
 def clean(s):
@@ -100,8 +95,10 @@ def steps(r, held=False):
     words = [str(x) for x in s]
     shown = words[0] if n == 1 else ' '.join(words[:-1]) + ' and ' + words[-1]
     if held:
+        return 'on ' + ('positions ' if n > 1 else 'position ') + shown, ','.join('@%d' % x for x in s)
+    if n > 2 and r.random() < 0.4:
         shown = ' '.join(words)
-    return ('steps ' if n > 1 else 'step ') + shown, ','.join('@%d' % x for x in s)
+    return 'on ' + ('steps ' if n > 1 else 'step ') + shown, ','.join('@%d' % x for x in s)
 
 
 def rhythm(r, held=False):
@@ -112,11 +109,10 @@ def rhythm(r, held=False):
         return expand(r, 'every %d( steps|)' % p), '/%d' % p
     if k < 0.50:
         p = r.choice([2, 3, 4, 6, 8, 16]); o = r.randint(1, p - 1)
-        w = 'beginning at' if held else '(from|starting at|starting from)'
+        w = '(offset|starting on)' if held else '(from|starting at|starting from|beginning at)'
         return expand(r, 'every %d( steps|) %s %d' % (p, w, o)), '/%d+%d' % (p, o)
     if k < 0.75:
-        ph, hits = steps(r, held)
-        return 'on ' + ph, hits
+        return steps(r, held)
     if k < 0.90:
         return r.choice([('on every step', '/1'), ('on every beat', '/4'), ('on the offbeat', '/4+2'),
                          ('on the offbeats', '/4+2'), ('on the backbeat', '/8+4'), ('on the one', '@0'),
@@ -141,34 +137,50 @@ def track(r, key, held=False):
 def tempo(r, held=False):
     n = r.choice([r.randint(60, 220), r.randrange(60, 221, 5), r.randrange(60, 221, 10)])
     if held:
-        return r.choice(['running at %d', 'with tempo %d', '%d beats a minute']) % n, n
-    return r.choice(['at %d bpm', '%d bpm', 'at %d', 'tempo %d', 'at tempo %d', 'at %d beats per minute']) % n, n
+        return r.choice(['going at %d', '%d beats each minute', 'tempo set to %d', 'pace %d']) % n, n
+    return r.choice(['at %d bpm', '%d bpm', 'at %d', 'tempo %d', 'at tempo %d', 'at %d beats per minute',
+                     'running at %d', 'with tempo %d', '%d beats a minute', 'speed %d', 'at %d bpm']) % n, n
 
 
 # A change to a style: its key (for holding pairs out), the track it touches, wordings, the edit item.
+def gone(names):
+    """The trained ways of taking a track out."""
+    n = '(%s)' % '|'.join(names)
+    return ['(with |)no ' + n, 'without( the| a|) ' + n, '(drop|remove|mute|skip|lose) the ' + n,
+            '(leave|take) out the ' + n, 'leave the %s out' % n, n + ' off']
+
+
+def gone_held(name):
+    return ['kill the ' + name, 'get rid of the ' + name, 'take the %s away' % name, 'i do not want ' + name,
+            'minus the ' + name]
+
+
 CHANGES = [
-    ('nok', 'K', ['(with |)no kick', 'without( the| a|) kick'], '-K'),
-    ('nos', 'S', ['(with |)no snare', 'without( the| a|) snare'], '-S'),
-    ('noc', 'C', ['(with |)no (clap|claps)', 'without( the|) (clap|claps)'], '-C'),
-    ('noh', 'H', ['(with |)no (hats|hi hats)', 'without( the|) (hats|hi hats)'], '-H'),
-    ('noo', 'O', ['(with |)no open (hats|hat)', 'without( the|) open (hats|hat)'], '-O'),
-    ('nob', 'B', ['(with |)no (bass|bassline)', 'without( the| a|) (bass|bassline)', 'drums only'], '-B'),
-    ('clap', 'C', ['with (claps|a clap)', 'add (claps|a clap)'], 'C/8+4'),
-    ('open', 'O', ['with open (hats|hat)', 'add open (hats|hat)'], 'O/4+2'),
-    ('h1', 'H', ['with (fast|busy|sixteenth) hats', '(fast|busy) hats'], 'H/1'),
+    ('nok', 'K', gone(['kick']), '-K'),
+    ('nos', 'S', gone(['snare']), '-S'),
+    ('noc', 'C', gone(['clap', 'claps']), '-C'),
+    ('noh', 'H', gone(['hats', 'hi hats']), '-H'),
+    ('noo', 'O', gone(['open hats', 'open hat']), '-O'),
+    ('nob', 'B', gone(['bass', 'bassline']) + ['drums only', 'just the drums', 'only drums'], '-B'),
+    ('clap', 'C', ['with (claps|a clap)', 'add (claps|a clap)', 'plus claps', 'put claps on it', 'throw in claps',
+                   'claps too'], 'C/8+4'),
+    ('open', 'O', ['with open (hats|hat)', 'add open (hats|hat)', 'plus open hats', 'put open hats on it',
+                   'throw in open hats', 'open hats too'], 'O/4+2'),
+    ('h1', 'H', ['with (fast|busy|sixteenth|rapid|quick) hats', '(fast|busy|rapid|quick) hats'], 'H/1'),
     ('h2', 'H', ['with eighth (note |)hats', 'eighth (note |)hats'], 'H/2'),
     ('h4', 'H', ['with (quarter|slow) hats', 'quarter (note |)hats'], 'H/4'),
     ('hoff', 'H', ['with offbeat hats', 'offbeat hats'], 'H/4+2'),
-    ('k4', 'K', ['with (a |)four on the floor( kick|)'], 'K/4'),
-    ('half', 'S', ['half time', 'in half time'], '!HALF'),
-    ('fill', 'F', ['with a fill', 'with a (snare|drum) fill', 'and a fill( at the end|)'], '!FILL'),
+    ('k4', 'K', ['with (a |)four on the floor( kick|)', 'kick on all four beats', 'with a steady kick'], 'K/4'),
+    ('half', 'S', ['half time', '(in|at) half time', 'make it half time', 'with a half time feel'], '!HALF'),
+    ('fill', 'F', ['with a fill', 'with a (snare|drum) fill', 'and a fill( at the end|)', 'plus a fill',
+                   'end it with a fill', 'add a fill', 'fill at the end'], '!FILL'),
 ]
 HELD_CHANGES = {
-    'nok': ['drop the kick', 'leave out the kick'], 'nos': ['drop the snare', 'leave out the snare'],
-    'noh': ['drop the hats', 'leave the hats out'], 'nob': ['drop the bass', 'just the drums'],
-    'clap': ['put claps on it', 'plus claps'], 'open': ['plus open hats', 'put open hats on it'],
-    'h1': ['hats on every step', 'with rapid hats'], 'half': ['at half time', 'make it half time'],
-    'fill': ['plus a fill', 'end it with a fill'], 'k4': ['kick on all four beats'],
+    'nok': gone_held('kick'), 'nos': gone_held('snare'), 'noc': gone_held('claps'), 'noh': gone_held('hats'),
+    'noo': gone_held('open hats'), 'nob': gone_held('bass') + ['drums alone'],
+    'clap': ['and some claps', 'give it claps'], 'open': ['and some open hats', 'give it open hats'],
+    'h1': ['with speedy hats', 'racing hats'], 'half': ['halftime', 'with a halftime feel'],
+    'fill': ['finish with a fill', 'throw in a fill'], 'k4': ['kick on each beat', 'with a kick on each beat'],
 }
 
 
@@ -232,9 +244,10 @@ def composed(r, mode):
 def tempo_only(r, mode):
     n = r.randint(60, 220)
     if mode == 'held':
-        return r.choice(['make the tempo %d', 'speed %d', 'go to %d bpm']) % n, 'T%d' % n
+        return r.choice(['bpm %d', 'i want %d bpm', 'switch to %d bpm', 'pace %d']) % n, 'T%d' % n
     return expand(r, r.choice(['tempo %d', '(set|change) the tempo to %d', '%d bpm', 'set tempo %d',
-                               'tempo of %d( bpm|)', 'play at %d bpm'])) % n, 'T%d' % n
+                               'tempo of %d( bpm|)', 'play at %d bpm', 'make the tempo %d', 'speed %d',
+                               'go to %d bpm'])) % n, 'T%d' % n
 
 
 def make(r, mode='seen'):
