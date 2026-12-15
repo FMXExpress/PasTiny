@@ -1,0 +1,7 @@
+; Auld Lang Syne as acid, from one sentence.
+;   TRACKER < songs\AULD.TXT    writes AULD.MOD and AULD.WAV
+; The first line is the whole request.
+write me an acid auld lang syne
+save AULD
+wav AULD
+quit

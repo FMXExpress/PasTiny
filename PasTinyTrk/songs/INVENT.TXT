@@ -1,0 +1,7 @@
+; An invented tune: the mood expert reads "dark".
+;   TRACKER < songs\INVENT.TXT    writes INVENT.MOD and INVENT.WAV
+; The first line is the whole request.
+play me something dark and acid
+save INVENT
+wav INVENT
+quit

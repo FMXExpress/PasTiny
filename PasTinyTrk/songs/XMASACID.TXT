@@ -1,0 +1,107 @@
+; Jingle Bells (J. Pierpont, 1857, public domain) again, as acid.
+;   TRACKER < songs\XMASACID.TXT        writes XMASACID.MOD and XMASACID.WAV
+; The drums are asked of the beat expert in plain words ("acid" is a pattern
+; of BEATS.TXT).  The 303 line is typed with the acid command, a note a row:
+; ! is an accent, ~ a slide, . a rest, and up/down move the riff to the chord.
+title jingle bells acid
+
+; 0  intro: the acid line over hats and claps
+pattern 0
+acid beat at 132 bpm with no kick
+bar all
+acid c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar all
+
+; 10  the kick comes in, a fill at the end
+pattern 10
+make an acid beat at 132 bpm with a fill
+bar all
+acid c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar 4
+acid down 5 c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar all
+
+; 1  chorus, first half
+pattern 1
+make an acid beat at 132 bpm
+bar all
+acid c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar all
+melody e3 . e3 . e3 . . . e3 . e3 . e3 . . . e3 . g3 . c3 . . d3 e3 . . . . . . .
+
+; 2  chorus, second half
+pattern 2
+make an acid beat at 132 bpm
+bar all
+acid c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar 1
+acid up 5 c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar 3
+acid up 2 c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar 4
+acid down 5 c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar all
+melody f3 . f3 . f3 . . f3 f3 . e3 . e3 . e3 e3 e3 . d3 . d3 . e3 . d3 . . . g3 . . .
+
+; 4  chorus, the ending
+pattern 4
+make an acid beat at 132 bpm with a fill
+bar all
+acid c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar 1
+acid up 5 c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar 3
+acid down 5 c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar all
+melody f3 . f3 . f3 . . f3 f3 . e3 . e3 . e3 e3 g3 . g3 . f3 . d3 . c3 . . . . . . .
+
+; 5  verse: a sparser riff under a techno beat
+pattern 5
+techno beat at 132 bpm with no bass
+bar all
+acid c2 . c2 c3! . c2 . c2! c2 . c3~ c2~ . c2 a#2! g2~
+bar 4
+acid up 5 c2 . c2 c3! . c2 . c2! c2 . c3~ c2~ . c2 a#2! g2~
+bar all
+melody g2 . e3 . d3 . c3 . g2 . . . . . g2 g2 g2 . e3 . d3 . c3 . a2 . . . . . . .
+
+; 6
+pattern 6
+techno beat at 132 bpm with no bass
+bar all
+acid c2 . c2 c3! . c2 . c2! c2 . c3~ c2~ . c2 a#2! g2~
+bar 1
+acid up 5 c2 . c2 c3! . c2 . c2! c2 . c3~ c2~ . c2 a#2! g2~
+bar 2
+acid down 5 c2 . c2 c3! . c2 . c2! c2 . c3~ c2~ . c2 a#2! g2~
+bar 3
+acid down 5 c2 . c2 c3! . c2 . c2! c2 . c3~ c2~ . c2 a#2! g2~
+bar all
+melody a2 . f3 . e3 . d3 . b2 . . . . . . . g3 . g3 . f3 . d3 . e3 . . . . . . .
+
+; 8  the end of the verse, with a fill into the breakdown
+pattern 8
+techno beat at 132 bpm with no bass and a fill
+bar all
+acid c2 . c2 c3! . c2 . c2! c2 . c3~ c2~ . c2 a#2! g2~
+bar 1
+acid up 5 c2 . c2 c3! . c2 . c2! c2 . c3~ c2~ . c2 a#2! g2~
+bar 3
+acid down 5 c2 . c2 c3! . c2 . c2! c2 . c3~ c2~ . c2 a#2! g2~
+bar all
+melody a2 . f3 . e3 . d3 . g3 . g3 . g3 . g3 . a3 . g3 . f3 . d3 . c3 . . . g3 . . .
+
+; 9  breakdown: long slides, no kick, the chorus tune
+pattern 9
+acid beat at 132 bpm with no kick
+bar all
+acid c2! - - c3~ - - c2~ - c2 c2 c3! - a#2~ - g2~ -
+bar 4
+acid down 5 c2! - - c3~ - - c2~ - c2 c2 c3! - a#2~ - g2~ -
+bar all
+melody e3 . e3 . e3 . . . e3 . e3 . e3 . . . e3 . g3 . c3 . . d3 e3 . . . . . . .
+
+order 0 10 1 2 1 4 5 6 5 8 9 2 1 4 0
+save XMASACID
+wav XMASACID
+quit

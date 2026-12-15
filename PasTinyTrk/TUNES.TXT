@@ -1,0 +1,124 @@
+; PasTinyTrk: the tunes the arranger knows.  All are in the public domain.
+;   =NAME tempo names | words shared with other tunes
+;   CHORD note:length ...     a bar a line; lengths in sixteenths, sixteen a bar; r is a rest
+; CHORD is a root, or two roots for the two halves of the bar.  Tunes are in C.
+
+; Jingle Bells, the chorus (J. Pierpont, 1857)
+=JINGLE 132 jingle bells, jingle | christmas, christmassy, xmas, holiday, festive
+C   e3:4 e3:4 e3:8
+C   e3:4 e3:4 e3:8
+C   e3:4 g3:4 c3:6 d3:2
+C   e3:16
+F   f3:4 f3:4 f3:6 f3:2
+C   f3:4 e3:4 e3:4 e3:2 e3:2
+D   e3:4 d3:4 d3:4 e3:4
+G   d3:8 g3:8
+C   e3:4 e3:4 e3:8
+C   e3:4 e3:4 e3:8
+C   e3:4 g3:4 c3:6 d3:2
+C   e3:16
+F   f3:4 f3:4 f3:6 f3:2
+C   f3:4 e3:4 e3:4 e3:2 e3:2
+G   g3:4 g3:4 f3:4 d3:4
+C   c3:16
+
+; Silent Night (F. X. Gruber, 1818), each bar of three stretched to a bar of four
+=SILENT 122 silent night | christmas, christmassy, xmas, holiday, festive
+C   g2:6 a2:2 g2:8
+C   e2:16
+C   g2:6 a2:2 g2:8
+C   e2:16
+G   d3:8 d3:8
+G   b2:16
+C   c3:8 c3:8
+C   g2:16
+F   a2:8 a2:8
+F   c3:6 b2:2 a2:8
+C   g2:6 a2:2 g2:8
+C   e2:16
+F   a2:8 a2:8
+F   c3:6 b2:2 a2:8
+C   g2:6 a2:2 g2:8
+C   e2:16
+G   d3:8 d3:8
+G   f3:6 d3:2 b2:8
+C   c3:16
+C   e3:16
+C   c3:6 g2:6 e2:4
+G   g2:6 f2:2 d2:8
+C   c2:16
+C   c2:16
+
+; Joy to the World ("Antioch", arr. L. Mason, 1839)
+=JOY 136 joy to the world | christmas, christmassy, xmas, holiday, festive
+C   c3:4 b2:3 a2:1 g2:6 f2:2
+C   e2:4 d2:4 c2:6 g2:2
+FG  a2:6 a2:2 b2:6 b2:2
+C   c3:6 c3:2 c3:2 b2:2 a2:2 g2:2
+C   g2:3 f2:1 e2:2 c3:2 c3:2 b2:2 a2:2 g2:2
+C   g2:3 f2:1 e2:2 e2:2 e2:2 e2:2 e2:2 e2:1 f2:1
+CG  g2:6 f2:1 e2:1 d2:2 d2:2 d2:2 d2:1 e2:1
+GC  f2:6 e2:1 d2:1 c2:2 c3:4 a2:2
+CG  g2:3 f2:1 e2:2 f2:2 e2:4 d2:4
+C   c2:16
+
+; Deck the Halls (Welsh, traditional)
+=DECK 134 deck the halls, deck the hall | christmas, christmassy, xmas, holiday, festive
+C   g2:6 f2:2 e2:4 d2:4
+C   c2:4 d2:4 e2:4 c2:4
+GC  d2:2 e2:2 f2:2 d2:2 e2:6 d2:2
+C   c2:4 b1:4 c2:8
+C   g2:6 f2:2 e2:4 d2:4
+C   c2:4 d2:4 e2:4 c2:4
+GC  d2:2 e2:2 f2:2 d2:2 e2:6 d2:2
+C   c2:4 b1:4 c2:8
+G   d2:6 e2:2 f2:4 d2:4
+C   e2:6 f2:2 g2:4 d2:4
+CD  e2:2 f#2:2 g2:4 a2:2 b2:2 c3:4
+G   b2:4 a2:4 g2:8
+C   g2:6 f2:2 e2:4 d2:4
+C   c2:4 d2:4 e2:4 c2:4
+FC  a2:2 a2:2 a2:2 a2:2 g2:6 f2:2
+GC  e2:4 d2:4 c2:8
+
+; Auld Lang Syne (Scottish, traditional)
+=AULD 126 auld lang syne, auld lang | new year, new years, hogmanay
+C   c3:6 c3:2 c3:4 e3:4
+G   d3:6 c3:2 d3:4 e3:4
+C   c3:6 c3:2 e3:4 g3:4
+F   a3:12 a3:4
+C   g3:6 e3:2 e3:4 c3:4
+G   d3:6 c3:2 d3:4 e3:4
+FG  c3:6 a2:2 a2:4 g2:4
+C   c3:12 a3:4
+C   g3:6 e3:2 e3:4 c3:4
+G   d3:6 c3:2 d3:4 a3:4
+C   g3:6 e3:2 e3:4 g3:4
+F   a3:12 a3:4
+C   g3:6 e3:2 e3:4 c3:4
+G   d3:6 c3:2 d3:4 e3:4
+FG  c3:6 a2:2 a2:4 g2:4
+C   c3:16
+
+; God Rest Ye Merry, Gentlemen (English, traditional), in A minor
+=GODREST 140 god rest ye merry gentlemen, god rest you merry gentlemen, god rest ye | christmas, christmassy, xmas, holiday, festive
+A  a2:4 e3:4 e3:4 d3:4
+FG c3:4 b2:4 a2:4 g2:4
+AD a2:4 b2:4 c3:4 d3:4
+E  e3:12 a2:4
+A  a2:4 e3:4 e3:4 d3:4
+FG c3:4 b2:4 a2:4 g2:4
+AD a2:4 b2:4 c3:4 d3:4
+E  e3:12 e3:4
+D  f3:4 d3:4 e3:4 f3:4
+CA g3:4 a3:4 e3:4 d3:4
+AE c3:4 a2:4 b2:4 c3:4
+G  d3:8 c3:4 d3:4
+C  e3:8 f3:4 e3:4
+AE e3:4 d3:4 c3:4 b2:4
+A  a2:8 c3:2 b2:2 a2:4
+G  d3:8 c3:4 d3:4
+CF e3:4 f3:4 g3:4 a3:4
+AE e3:4 d3:4 c3:4 b2:4
+A  a2:16
+A  r:16

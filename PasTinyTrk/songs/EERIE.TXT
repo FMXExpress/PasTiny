@@ -1,0 +1,7 @@
+; An invented tune: the mood expert reads "eerie frosty".
+;   TRACKER < songs\EERIE.TXT    writes EERIE.MOD and EERIE.WAV
+; The first line is the whole request.
+write me an eerie frosty acid tune
+save EERIE
+wav EERIE
+quit

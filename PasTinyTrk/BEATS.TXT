@@ -1,0 +1,39 @@
+; PasTinyTrk beat bank: NAME PATTERN words that ask for it, with commas between
+; A bar is 16 steps, 0 to 15.  T tempo, K kick, S snare, C clap, H hat, O open hat,
+; B bass (a note before each hit).  /p every p steps, /p+o the same from step o, @s one step.
+; Without words a pattern is asked for by its name.  Add your own: the expert is steered
+; to the pattern whose words are in the request, so a new one needs no training.
+HOUSE T125:K/4:S/8+4:H/4+2:BC2/4+2 house, four on the floor, edm, dance
+TECHNO T135:K/4:C/8+4:H/2:BA1/4+2,A1@15
+TRANCE T138:K/4:C/8+4:O/4+2:BA1/4+2,A1/4+3
+ACID T126:K/4:C/8+4:H/2:O/4+2 acid, 303
+DISCO T120:K/4:S/8+4:H/2:O/4+2:BC2/4,C3/4+2
+ROCK T120:K/8,@10:S/8+4:H/2:BE1/8,E1@10
+PUNK T180:K/4:S/8+4:H/2:BE1/2
+METAL T160:K/2:S/8+4:H/4:BE1/2 metal, heavy metal
+FUNK T105:K@0,@3,@10:S/8+4,@15:H/1:BE1@0,E1@3,G1@10
+HIPHOP T90:K@0,@7,@10:S/8+4:H/2:BC1@0,C1@7 hip hop, hiphop, rap
+BOOMBAP T92:K@0,@9,@10:S/8+4:H/2:BD1@0,D1@10 boom bap
+TRAP T140:K@0,@6,@10:C/16+8:H/1:BF1@0,F1@6
+DUBSTEP T140:K@0,@10:S/16+8:H/4+2:BD1/16,F1@10
+DNB T174:K@0,@10:S/8+4:H/2:BE1@0,G1@10 drum and bass, dnb, drum n bass, drum bass
+JUNGLE T165:K@0,@6,@10:S@4,@11,@14:H/2:BA1@0,A1@6
+REGGAE T75:K/16+8:S/16+8:H/2:BG1@2,G1@6,C2@10
+REGGAETON T95:K/4:S@3,@6,@11,@14:H/2:BD1/4 reggaeton, dembow
+BOSSA T110:K@0,@3,@8,@11:S@2,@5,@9,@12:H/2:BC2@0,G1@8 bossa nova, bossa
+SAMBA T100:K/4,/4+3:S/3:H/1:BC2/8,G1/8+4
+BLUES T100:K/8,@10:S/8+4:H/4,/4+3:BA1/4 blues, shuffle
+JAZZ T140:K/8:S/8+4:H/4,/8+7:BC2@0,E2@4,G2@8,A2@12 jazz, swing
+ELECTRO T128:K@0,@6,@8:S/8+4:H/2:BC2@0,C2@6
+SYNTHWAVE T110:K/4:S/8+4:H/2:BA1/2 synthwave, retro, eighties
+GARAGE T130:K@0,@10:S/8+4:H/4+2,@7:BC2@3,G1@10 garage, two step
+BREAKBEAT T130:K@0,@2,@10:S/8+4:H/2:BE1@0,G1@10
+BALLAD T70:K@0,@8,@10:S/8+4:H/2:BC2/8
+MARCH T110:K/8:S/4+2,@7:BC2/8
+POP T115:K@0,@8,@10:S/8+4:H/2:BC2/8,G1@10
+POLKA T120:K/4:S/4+2:BC2/8,G1/8+4
+AFROBEAT T110:K@0,@7,@8:S@4,@10:H/2:BD2@0,D2@7
+SALSA T100:K/4:S@0,@3,@6,@10,@12:H/2:BC2@3,G1@6 salsa, clave, latin
+LOFI T80:K@0,@7,@10:S/8+4:H/2:BA1@0,E1@10 lofi, lo fi, chill
+MINIMAL T125:K/4:H/4+2
+SIMPLE T120:K/8:S/8+4:H/2 simple, basic, plain, standard

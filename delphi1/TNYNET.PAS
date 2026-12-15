@@ -73,6 +73,23 @@ var
   {$IFDEF TINYMODERN}OnAnswer: procedure(const Answer: String);{$ENDIF}
   OnIdle: TIdleProc;                        { called once per letter }
 
+(* Guided writing and second choices, as in PasTinyAsm (used by PasTinyTrk).
+   If Guide is set it is asked before each letter is added to an answer
+   (C = #0: before the answer ends); when it says no, the next best letter
+   is tried, and if none will do the answer comes back empty.
+   While Think writes, it notes the three places where its first choice led
+   its second by least (integer engine only): Doubt[1] is the least sure,
+   At counts the letters of the answer from 1.  ThinkAgain takes the second
+   choice at such a place and writes on from there.
+   With Guide = nil, Think answers exactly as before. *)
+const
+  MAXDOUBT = 3;
+type
+  TGuide = function(var Answer: String; C: Char): Boolean;
+var
+  Guide: TGuide;
+  Doubt: array[1..MAXDOUBT] of record At: Integer; Gap: Longint; end;
+
 const
   BenchQ: array[1..NBENCH] of String[40] = (
     'what is the capital of peru', 'is a whale a fish', 'what is 7 times 8',
@@ -83,6 +100,8 @@ procedure LoadModel(const Name: String);
 procedure AllocMemory;
 function Think(const Q: String; var Answer: String; var Tenths: Longint;
   OnStep: TStepProc; OnLetter: TLetterProc): Integer;
+procedure ThinkAgain(const Q: String; var Answer: String; At: Integer;
+  OnStep: TStepProc);
 function Clean(const Line: String; var Q: String): Integer;
 function IsWord(const Q, W: String): Boolean;
 function NumStr(N: Longint): String;
@@ -1191,6 +1210,118 @@ begin
   if Assigned(ClockMs) then NowMs := ClockMs else NowMs := 0;
 end;
 
+{ ---- guided writing and second choices -------------------------------- }
+
+const
+  RULEDOUT = -$08000000;        { the score of a letter the guide turned down }
+
+(* The best and the second best letter (integer engine). *)
+procedure TopTwo(var Best, Second: Integer);
+var
+  I: Integer;
+  FS: PLongArr;
+begin
+  FS := @Score;
+  Best := 0;
+  for I := 1 to VOCAB - 1 do
+    if FS^[I] > FS^[Best] then Best := I;
+  if Best = 0 then Second := 1 else Second := 0;
+  for I := 0 to VOCAB - 1 do
+    if (I <> Best) and (FS^[I] > FS^[Second]) then Second := I;
+end;
+
+procedure NoteDoubt(At: Integer);
+var
+  Best, Second, I, J: Integer;
+  Gap: Longint;
+  FS: PLongArr;
+begin
+  if not Fixed then Exit;
+  FS := @Score;
+  TopTwo(Best, Second);
+  Gap := FS^[Best] - FS^[Second];
+  for I := 1 to MAXDOUBT do
+    if (Doubt[I].At = 0) or (Gap < Doubt[I].Gap) then
+    begin
+      for J := MAXDOUBT downto I + 1 do Doubt[J] := Doubt[J - 1];
+      Doubt[I].At := At;
+      Doubt[I].Gap := Gap;
+      Exit;
+    end;
+end;
+
+function Allowed(var Answer: String; Tok: Integer): Boolean;
+begin
+  if not Assigned(Guide) then Allowed := True
+  else if Tok <= 1 then Allowed := Guide(Answer, #0)
+  else Allowed := Guide(Answer, Chr(Tok + 30));
+end;
+
+(* The best letter the guide allows, or -1. *)
+function PickGuided(var Answer: String): Integer;
+var
+  Tok, N: Integer;
+  FS: PLongArr;
+begin
+  FS := @Score;
+  Tok := Pick;
+  N := 1;
+  while not Allowed(Answer, Tok) do
+  begin
+    if N = VOCAB then
+    begin
+      PickGuided := -1;
+      Exit;
+    end;
+    Inc(N);
+    if Fixed then FS^[Tok] := RULEDOUT else Score[Tok] := -1.0e30;
+    Tok := Pick;
+  end;
+  PickGuided := Tok;
+end;
+
+(* Take the second choice at letter At of Answer and write on from there. *)
+procedure ThinkAgain(const Q: String; var Answer: String; At: Integer;
+  OnStep: TStepProc);
+var
+  P, N, Tok, Best: Integer;
+begin
+  AbortThink := False;
+  N := Length(Q);
+  if (not Fixed) or (At < 1) or (At > Length(Answer) + 1) then
+  begin
+    Answer := '';
+    Exit;
+  end;
+  Answer := Copy(Answer, 1, At - 1);
+  { the letter before the place gives the choices at the place once more }
+  if At = 1 then Tok := 1 else Tok := Ord(Answer[At - 1]) - 30;
+  P := N + At - 1;
+  Step(Tok, P);
+  Inc(P);
+  TopTwo(Best, Tok);
+  if not Allowed(Answer, Tok) then Tok := -1;
+  while P < CTX do
+  begin
+    if Tok < 0 then
+    begin
+      Answer := '';
+      P := CTX;
+    end
+    else if Tok <= 1 then P := CTX
+    else
+    begin
+      Answer := Answer + Chr(Tok + 30);
+      if Assigned(OnStep) then OnStep(P, CTX);
+      if Assigned(OnIdle) then OnIdle;
+      if AbortThink then Exit;
+      Step(Tok, P);
+      Inc(P);
+      Tok := PickGuided(Answer);
+    end;
+  end;
+end;
+
 (* Answer question Q into Answer. The callbacks (may be nil) hear about
    progress through the question and about every new letter.
    Returns the number of letters; Tenths gets the time taken. *)
@@ -1204,6 +1335,7 @@ begin
   Answer := '';
   N := Length(Q);
   AbortThink := False;
+  for P := 1 to MAXDOUBT do Doubt[P].At := 0;
   P := 0;
   while P < N do
   begin
@@ -1219,7 +1351,9 @@ begin
     Inc(P);
     while P < CTX do
     begin
-      Tok := Pick;
+      NoteDoubt(Length(Answer) + 1);
+      Tok := PickGuided(Answer);
+      if Tok < 0 then Answer := '';          { the guide allows no letter }
       if Tok <= 1 then Break;                { end of the answer }
       Answer := Answer + Chr(Tok + 30);
       if Assigned(OnLetter) then OnLetter(Tok + 30);
@@ -1385,4 +1519,5 @@ begin
   OnLoad := nil;
   ClockMs := nil;
   OnIdle := nil;
+  Guide := nil;
 end.
