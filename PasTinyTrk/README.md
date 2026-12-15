@@ -67,6 +67,7 @@ TRACKER < songs\XMASACID.TXT
 | `songs/XMASACID.TXT` | Jingle Bells with an acid line |
 | `songs/SILENT.TXT` | Silent Night as acid, each bar of three stretched to a bar of four |
 | `songs/JOY.TXT` | Joy to the World as acid, the tune a note a row |
+| `songs/GODREST.TXT` | God Rest Ye Merry, Gentlemen at 140, every beat written out by hand as lines of the beat language |
 
 Those scripts were typed by hand. The arranger writes such a script from one sentence.
 
@@ -99,7 +100,7 @@ The network is asked three times, for the drums. Everything else is tables and r
 | Bass | if the sentence says acid, a riff moved to each bar's chord; else the chord's root on the offbeats |
 | Form | riff without the kick, the tune, a breakdown, the tune again, the first pattern to end |
 
-`TUNES.TXT` holds Jingle Bells, Silent Night, Joy to the World, Deck the Halls and Auld Lang Syne, a bar a line (`CHORD note:length ...`, lengths in sixteenths). Add a tune there and it can be asked for. A sentence is taken as a request for a song when it says "song" or "carol", names a tune, or starts with the command `song`. The arranger does not compose: a tune that is not in the table cannot be had.
+`TUNES.TXT` holds Jingle Bells, Silent Night, Joy to the World, Deck the Halls, Auld Lang Syne and God Rest Ye Merry, Gentlemen, a bar a line (`CHORD note:length ...`, lengths in sixteenths). Add a tune there and it can be asked for. A sentence is taken as a request for a song when it says "song" or "carol", names a tune, or starts with the command `song`. The arranger does not compose: a tune that is not in the table cannot be had.
 
 ## Building
 

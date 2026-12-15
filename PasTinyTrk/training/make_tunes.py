@@ -49,6 +49,8 @@ T=['; PasTinyTrk: the tunes the arranger knows.  All are in the public domain.',
 '','; Joy to the World ("Antioch", arr. L. Mason, 1839)','=JOY 136 joy to the world | christmas, xmas, holiday']+JOY+[
 '','; Deck the Halls (Welsh, traditional)','=DECK 134 deck the halls, deck the hall | christmas, xmas, holiday']+D+[
 '','; Auld Lang Syne (Scottish, traditional)','=AULD 126 auld lang syne, auld lang | new year, new years, hogmanay']+A
+G=['A  a2:4 e3:4 e3:4 d3:4', 'FG c3:4 b2:4 a2:4 g2:4', 'AD a2:4 b2:4 c3:4 d3:4', 'E  e3:12 a2:4', 'A  a2:4 e3:4 e3:4 d3:4', 'FG c3:4 b2:4 a2:4 g2:4', 'AD a2:4 b2:4 c3:4 d3:4', 'E  e3:12 e3:4', 'D  f3:4 d3:4 e3:4 f3:4', 'CA g3:4 a3:4 e3:4 d3:4', 'AE c3:4 a2:4 b2:4 c3:4', 'G  d3:8 c3:4 d3:4', 'C  e3:8 f3:4 e3:4', 'AE e3:4 d3:4 c3:4 b2:4', 'A  a2:8 c3:2 b2:2 a2:4', 'G  d3:8 c3:4 d3:4', 'CF e3:4 f3:4 g3:4 a3:4', 'AE e3:4 d3:4 c3:4 b2:4', 'A  a2:16', 'A  r:16']
+T+=['','; God Rest Ye Merry, Gentlemen (English, traditional), in A minor','=GODREST 140 god rest ye merry gentlemen, god rest you merry gentlemen, god rest ye | christmas, xmas, holiday']+G
 for l in T:
     if l and l[0] not in ';=': assert sum(int(x.split(':')[1]) for x in l.split()[1:])==16,l
 open('TUNES.TXT','w').write('\n'.join(T)+'\n')
