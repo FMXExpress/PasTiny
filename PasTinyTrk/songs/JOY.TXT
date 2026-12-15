@@ -1,0 +1,93 @@
+; Joy to the World (tune "Antioch", arr. L. Mason, 1839, public domain) as acid.
+;   TRACKER < songs\JOY.TXT        writes JOY.MOD and JOY.WAV
+; The drums are asked of the beat expert in plain words; the 303 line is typed
+; with the acid command, and the tune with melody, here a note a row.
+title joy to the world acid
+
+; 0  intro and ending: the acid line over hats and claps
+pattern 0
+acid beat at 136 bpm with no kick
+bar 1
+acid c2! - - c3~ - - c2~ - c2 c2 c3! - a#2~ - g2~ -
+bar 2
+acid c2! - - c3~ - - c2~ - c2 c2 c3! - a#2~ - g2~ -
+bar 3
+acid c2! - - c3~ - - c2~ - c2 c2 c3! - a#2~ - g2~ -
+bar 4
+acid g1! - - g2~ - - g1~ - g1 g1 g2! - f2~ - d2~ -
+bar all
+
+; 1  joy to the world, the lord is come; let earth receive her king
+pattern 1
+make an acid beat at 136 bpm
+bar 1
+acid c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar 2
+acid c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar 3
+acid f2 f2! f3~ . f2 c3 f2! . g2 g1~ . f2! g1 d2~ g2! g1
+bar 4
+acid c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar all
+melody every 1 c3 . . . b2 . . a2 g2 . . . . . f2 . e2 . . . d2 . . . c2 . . . . . g2 . a2 . . . . . a2 . b2 . . . . . b2 . c3 . . . . . c3 . c3 . b2 . a2 . g2 .
+
+; 2  let every heart prepare him room, and heaven and nature sing
+pattern 2
+make an acid beat at 136 bpm
+bar 1
+acid c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar 2
+acid c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar 3
+acid c2 c2! c3~ . c2 g2 c2! . g2 g1~ . f2! g1 d2~ g2! g1
+bar 4
+acid g1 g1! g2~ . g1 d2 g1! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar all
+melody every 1 g2 . . f2 e2 . c3 . c3 . b2 . a2 . g2 . g2 . . f2 e2 . e2 . e2 . e2 . e2 . e2 f2 g2 . . . . . f2 e2 d2 . d2 . d2 . d2 e2 f2 . . . . . e2 d2 c2 . c3 . . . a2 .
+
+; 3  and heaven, and heaven and nature sing; two bars of riff and a fill
+pattern 3
+make an acid beat at 136 bpm with a fill
+bar 1
+acid c2 c2! c3~ . c2 g2 c2! . g2 g1~ . f2! g1 d2~ g2! g1
+bar 2
+acid c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar 3
+acid c2 c2! c3~ . c2 g2 c2! . c3 c2~ . a#2! c2 g2~ c3! c2
+bar 4
+acid g1 g1! g2~ . g1 d2 g1! . g2 g1~ . f2! g1 d2~ g2! g1
+bar all
+melody every 1 g2 . . f2 e2 . f2 . e2 . . . d2 . . . c2 . . . . . . . . . . . . . . .
+
+; 4  breakdown: long slides, no kick, the first line again
+pattern 4
+acid beat at 136 bpm with no kick
+bar 1
+acid c2! - - c3~ - - c2~ - c2 c2 c3! - a#2~ - g2~ -
+bar 2
+acid c2! - - c3~ - - c2~ - c2 c2 c3! - a#2~ - g2~ -
+bar 3
+acid f2! - - f3~ - - f2~ - g1 g1 g2! - f2~ - d2~ -
+bar 4
+acid c2! - - c3~ - - c2~ - c2 c2 c3! - a#2~ - g2~ -
+bar all
+melody every 1 c3 . . . b2 . . a2 g2 . . . . . f2 . e2 . . . d2 . . . c2 . . . . . g2 . a2 . . . . . a2 . b2 . . . . . b2 . c3 . . . . . c3 . c3 . b2 . a2 . g2 .
+
+; 5  the last line under a techno beat, to end on
+pattern 5
+techno beat at 136 bpm with no bass and a fill
+bar 1
+acid c2 . c2 c3! . c2 . c2! g1 . g2~ g1~ . g1 f2! d2~
+bar 2
+acid c2 . c2 c3! . c2 . c2! c2 . c3~ c2~ . c2 a#2! g2~
+bar 3
+acid c2 . c2 c3! . c2 . c2! c2 . c3~ c2~ . c2 a#2! g2~
+bar 4
+acid c2 . c2 c3! . c2 . c2! c2 . c3~ c2~ . c2 a#2! g2~
+bar all
+melody every 1 g2 . . f2 e2 . f2 . e2 . . . d2 . . . c2 . . . . . . . . . . . . . . .
+
+order 0 1 2 3 4 1 2 3 1 2 5 0
+save JOY
+wav JOY
+quit
