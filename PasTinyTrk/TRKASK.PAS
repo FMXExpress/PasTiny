@@ -28,10 +28,14 @@ function AskOpen(FileName:String):Boolean;
 procedure AskClose;
 (* True and the line, or False and AskWhy. *)
 function Ask(Request:String; var Line:String):Boolean;
+(* The mood expert in FileName is loaded in the beat expert's place, asked for
+   its line (MOODLANG), and the beat expert is put back.  False if it is not
+   there or wrote no line. *)
+function AskMood(FileName,Request:String; var Line:String):Boolean;
 
 implementation
-uses TNYNET,BEATLANG;
-var Part:String;
+uses TNYNET,BEATLANG,MOODLANG;
+var Part:String; BeatFile:String; Roomy:Boolean;       (* Roomy: the network's memory is there *)
 
 function FileCrc(Name:String; var Crc:Longint):Boolean;
 var F:File; Buf:array[0..2047] of Byte; Got:Word; J,B:Integer; C:Longint; Tab:array[0..255] of Longint;
@@ -81,27 +85,50 @@ procedure Damaged(const Msg:String); far;
 begin Halt(1) end;
 {$ENDIF}
 
-function AskOpen(FileName:String):Boolean;
+(* Put the network of FileName into the engine.  '' or why it could not be done. *)
+function LoadNet(FileName:String):String;
 var Crc:Longint;
 begin
- AskOpen:=False; AskReady:=False;
- if not FileCrc(FileName,Crc) then begin AskWhy:='the beat expert '+FileName+' is not there'; Exit end;
+ LoadNet:='';
+ if not FileCrc(FileName,Crc) then begin LoadNet:=FileName+' is not there'; Exit end;
  {$IFDEF TRKWIN}
  UseInt:=True; Creativity:=0; OnFail:=Damaged;
- LoadModel(FileName); AllocMemory;
+ LoadModel(FileName); if not Roomy then AllocMemory; Roomy:=True;
  {$ELSE}
  (* the one shape of network the engine is built for *)
  D:=96; L:=4; H:=4; HID:=256; HD:=D div H;
- Creativity:=0; AllocMemory;
- if not TryModel(FileName,Crc) then begin AskWhy:='the beat expert would not load: '+LoadError; Exit end;
+ Creativity:=0; if not Roomy then AllocMemory; Roomy:=True;
+ if not TryModel(FileName,Crc) then LoadNet:=FileName+' would not load: '+LoadError;
  {$ENDIF}
+end;
+
+function AskOpen(FileName:String):Boolean;
+var Why:String;
+begin
+ AskOpen:=False; AskReady:=False; BeatFile:=FileName;
+ Why:=LoadNet(FileName);
+ if Why<>'' then begin AskWhy:='the beat expert '+Why; Exit end;
  Guide:=Viable; AskReady:=True; AskOpen:=True
+end;
+
+function AskMood(FileName,Request:String; var Line:String):Boolean;
+var Raw:String; Tokens:Longint; {$IFDEF TRKWIN}K:Integer;{$ENDIF}
+begin
+ AskMood:=False; Line:=''; AskCancel:=False; Part:='';
+ if LoadNet(FileName)='' then begin
+  Guide:=MoodViable; MoodTempo:=TempoIn(Request);
+  {$IFDEF TRKWIN}K:={$ENDIF}Think(Request,Raw,Tokens,OnStep,OnLetter);
+  MoodTempo:=0;
+  if not Stopped and (MoodState(Raw)=2) then begin Line:=Raw; AskMood:=True end
+ end;
+ (* the beat expert back in its place *)
+ if AskReady then begin AskReady:=LoadNet(BeatFile)=''; Guide:=Viable end
 end;
 
 procedure AskClose;
 begin
- {$IFNDEF TRKWIN}if AskReady then ReleaseMemory;{$ENDIF}
- AskReady:=False
+ {$IFNDEF TRKWIN}if Roomy then ReleaseMemory;{$ENDIF}
+ Roomy:=False; AskReady:=False
 end;
 
 function Ask(Request:String; var Line:String):Boolean;
@@ -126,5 +153,5 @@ begin
 end;
 
 begin
- AskReady:=False; AskWhy:=''; AskShow:=nil; AskCancel:=False; AskSecond:=False
+ AskReady:=False; Roomy:=False; BeatFile:=''; AskWhy:=''; AskShow:=nil; AskCancel:=False; AskSecond:=False
 end.

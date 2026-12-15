@@ -38,6 +38,11 @@ const
  TrackChan:array[0..BL_TRACKS-1] of Byte=(0,1,1,1,1,2);
 (* False if there was no memory for a sample. *)
 function MakeKit:Boolean;
+(* A WAV file as sample N: a voice, a hit, anything recorded.  PCM of 8 or 16
+   bits, any rate, the first channel; it is brought to the 16574 Hz of C-3, so
+   that note plays it as recorded, and cut at 60000 bytes (3.6 s).  Why says
+   what was wrong with the file. *)
+function LoadWav(N:Integer; FileName:String; var Why:String):Boolean;
 (* Into bars FromBar to ToBar (0..3) of the pattern.  False if the pattern could not be had. *)
 function LayBeat(var Beat:TBeat; Pat,FromBar,ToBar:Integer):Boolean;
 
@@ -169,6 +174,74 @@ begin
  if not MakeAcid(K_ACCENT,215,30) then Exit;
  Song.Smp[K_ACCENT].Name:='acid accent'; Song.Smp[K_ACCENT].Volume:=64;
  MakeKit:=True
+end;
+
+function LoadWav(N:Integer; FileName:String; var Why:String):Boolean;
+const BUF=2048; C3RATE=16574;
+var F:File; Head:array[0..11] of Byte; Fmt:array[0..15] of Byte; B:array[0..BUF-1] of Byte;
+ Got,At,Have:Word; Size,Rate,Frames,OutLen,Acc,I,Left:Longint; Chans,Bits,Step:Integer; Found:Boolean;
+ V:ShortInt; D:PSampleData;
+
+ function L4(var X; O:Integer):Longint;
+ var P:array[0..15] of Byte absolute X;
+ begin L4:=Longint(P[O]) or (Longint(P[O+1]) shl 8) or (Longint(P[O+2]) shl 16) or (Longint(P[O+3]) shl 24) end;
+
+ (* the next frame of the data chunk as -128..127; silence past its end *)
+ procedure NextFrame;
+ begin
+  if Left<=0 then begin V:=0; Exit end;
+  if At+Step>Have then begin
+   {$I-}BlockRead(F,B,(BUF div Step)*Step,Have);{$I+}
+   if IOResult<>0 then Have:=0;
+   At:=0; if Have<Step then begin Left:=0; V:=0; Exit end
+  end;
+  if Bits=8 then V:=ShortInt(B[At] xor 128) else V:=ShortInt(B[At+1]);
+  At:=At+Step; Dec(Left)
+ end;
+
+begin
+ LoadWav:=False; Why:='it could not be opened';
+ if (N<1) or (N>T_MAXSMP) then begin Why:='samples are 1 to 31'; Exit end;
+ FileMode:=0; Assign(F,FileName); {$I-}Reset(F,1);{$I+}
+ if IOResult<>0 then Exit;
+ Why:='it is not a WAV file of plain 8 or 16 bit sound';
+ {$I-}BlockRead(F,Head,12,Got);{$I+}
+ if (IOResult<>0) or (Got<>12) or (Head[0]<>Ord('R')) or (Head[8]<>Ord('W')) then begin Close(F); Exit end;
+ Found:=False; Rate:=0; Chans:=0; Bits:=0; Size:=0;
+ while not Found do begin
+  {$I-}BlockRead(F,Head,8,Got);{$I+}
+  if (IOResult<>0) or (Got<>8) then begin Close(F); Exit end;
+  Size:=L4(Head,4);
+  if (Head[0]=Ord('f')) and (Head[1]=Ord('m')) then begin
+   {$I-}BlockRead(F,Fmt,16,Got);{$I+}
+   if (IOResult<>0) or (Got<>16) or (Fmt[0]<>1) or (Fmt[1]<>0) then begin Close(F); Exit end;
+   Chans:=Fmt[2]; Rate:=L4(Fmt,4); Bits:=Fmt[14];
+   {$I-}Seek(F,FilePos(F)+Size-16+(Size and 1));{$I+}
+   if IOResult<>0 then begin Close(F); Exit end
+  end
+  else if (Head[0]=Ord('d')) and (Head[1]=Ord('a')) then Found:=True
+  else begin
+   {$I-}Seek(F,FilePos(F)+Size+(Size and 1));{$I+}
+   if IOResult<>0 then begin Close(F); Exit end
+  end
+ end;
+ if (Chans<1) or (Chans>2) or ((Bits<>8) and (Bits<>16)) or (Rate<4000) or (Rate>48000) then begin Close(F); Exit end;
+ Step:=Chans*(Bits div 8); Frames:=Size div Step;
+ (* as many bytes as the sound lasts at C-3's rate *)
+ OutLen:=(Frames div Rate)*C3RATE+((Frames mod Rate)*C3RATE) div Rate;
+ if OutLen>T_MAXLEN then OutLen:=T_MAXLEN;
+ OutLen:=OutLen and not 1;                                (* a module counts a sample in pairs of bytes *)
+ if OutLen<2 then begin Why:='it holds no sound'; Close(F); Exit end;
+ if not AllocSample(N,OutLen) then begin Why:='there is no memory for it'; Close(F); Exit end;
+ D:=Song.Smp[N].Data; At:=0; Have:=0; Left:=Frames; Acc:=0;
+ NextFrame;
+ for I:=0 to OutLen-1 do begin
+  D^[I]:=V;
+  Acc:=Acc+Rate;
+  while Acc>=C3RATE do begin Acc:=Acc-C3RATE; NextFrame end
+ end;
+ Close(F);
+ Song.Smp[N].Volume:=64; Why:=''; LoadWav:=True
 end;
 
 function LayBeat(var Beat:TBeat; Pat,FromBar,ToBar:Integer):Boolean;

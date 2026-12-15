@@ -232,7 +232,7 @@ begin
    if W<>'.' then begin
     N:=NoteOfText(W);
     if N=0 then begin Say('"'+W+'" is not a note: c1 to b3, or . for nothing'); Exit end;
-    if Row<T_ROWS then begin P^[Row,K_MELODY].Note:=N; P^[Row,K_MELODY].Sample:=K_LEAD; Inc(Count) end
+    if Row<T_ROWS then begin P^[Row,K_MELODY].Note:=N; P^[Row,K_MELODY].Sample:=CurSmp; Inc(Count) end
    end;
    Row:=Row+Every
   end
@@ -343,7 +343,7 @@ const Lines:array[1..22] of String[78]=(
  '   pattern N    order 0 0 1 2    copy N (this pattern to N)    bar N, bar all',
  '   play, play song, stop    rate 11025',
  '   melody e3 . e3 . e3 . . .     a note every 2 rows of channel 4',
- '   melody every 4 from 32 c3 d3 e3      . is a rest, melody clear empties it',
+ '   melody every 4 from 32 c3 d3 e3   sample 10 VOICE: a WAV file for melody',
  '   acid c2 c2! c3~ . c2 g2!   a 303 line     styles, tunes: what can be asked for',
  'The patterns the expert starts from are in BEATS.TXT; add your own there.',
  'Press a key.');
@@ -363,6 +363,7 @@ procedure Command(S:String); forward;
 procedure ArrLine(Line:String); far;
 begin
  if Scripted then WriteLn('  ',Line);
+ if Line[1]=';' then Exit;
  Answer:=''; Command(Line);
  if Scripted and (Pos(' beat at ',Line)>0) and (Answer<>'') then WriteLn('  ',Answer)
 end;
@@ -370,15 +371,19 @@ end;
 (* Does the sentence speak of a beat: a track, a tempo, a step?  What does
    not is taken as a wish for a song, in the style it names if it names one. *)
 function BeatTalk(Raw,Q:String):Boolean;
-const NW=24;
- Words:array[1..NW] of String[8]=('kick','kicks','snare','snares','clap','claps','hat','hats','bass','tempo','bpm',
-  'step','steps','beat','beats','bar','fill','offbeats','groove','drum','drums','pattern','faster','slower');
-var I:Integer;
+const NW=24; TEMPOWORDS=21;
+ Words:array[1..NW] of String[8]=('kick','kicks','snare','snares','clap','claps','hat','hats','bass',
+  'step','steps','beat','beats','bar','fill','offbeats','groove','drum','drums','pattern',
+  'tempo','bpm','faster','slower');
+var I,Spaces:Integer;
 begin
- BeatTalk:=True;
+ BeatTalk:=True; Spaces:=0;
+ for I:=1 to Length(Q) do if Q[I]=' ' then Inc(Spaces);
  (* a line of the beat language that went wrong is not a wish for a song *)
  for I:=1 to Length(Raw) do if Raw[I] in ['/','@','=',':','!','+'] then Exit;
- for I:=1 to NW do if Pos(' '+Words[I]+' ',' '+Q+' ')>0 then Exit;
+ for I:=1 to NW do if Pos(' '+Words[I]+' ',' '+Q+' ')>0 then
+  (* a tempo is beat talk only when little else is said: "tempo 140", "a bit faster" *)
+  if (I<TEMPOWORDS) or (Spaces<=2) then Exit;
  BeatTalk:=False
 end;
 
@@ -386,11 +391,14 @@ end;
 procedure MakeSong(Request:String);
 var F:String;
 begin
+ MoodFile:=HomeDir+'MOOD.BIN';
+ Pause(True);
  F:=HomeDir+'TUNES.TXT';
  if not Arrange(Request,F,ArrLine) then begin
   F:='TUNES.TXT';
-  if not Arrange(Request,F,ArrLine) then begin Say(ArrWhy); Exit end
+  if not Arrange(Request,F,ArrLine) then begin Pause(False); Say(ArrWhy); Exit end
  end;
+ Pause(False);
  CurPat:=1; CurRow:=0; Say('a song: '+ArrWhy)
 end;
 
@@ -425,7 +433,7 @@ begin
  else if (W='new') and (Rest='') then begin
   StopPlay; NewSong;
   if not MakeKit then Say('no memory for the kit') else Say('a new song');
-  CurPat:=0; CurRow:=0; CurOrder:=0; FromBar:=0; ToBar:=3
+  CurSmp:=K_LEAD; CurPat:=0; CurRow:=0; CurOrder:=0; FromBar:=0; ToBar:=3
  end
  else if (W='clear') and (Rest='') then begin ClearPattern(CurPat); Say('pattern '+Num(CurPat,1)+' is empty') end
  else if (W='stop') and (Rest='') then begin StopPlay; Say('stopped') end
@@ -461,6 +469,18 @@ begin
   Say(Line)
  end
  else if (W='title') and (Rest<>'') then begin Song.Title:=Copy(Rest,1,20); Say('title: '+Song.Title) end
+ else if (W='sample') and (Rest<>'') then begin
+  (* sample 10 VOICE: VOICE.WAV becomes sample 10, and melody plays it *)
+  Line:=Word1(Rest);
+  if not IsNumber(Line,V) or (V<10) or (V>T_MAXSMP) or (Rest='') then Say('sample N NAME: N from 10 to 31, NAME a WAV file')
+  else if LoadWav(V,WithExt(Rest,'.WAV'),Line) then begin
+   Song.Smp[V].Name:=Copy(Lower(Rest),1,22); CurSmp:=V;
+   Say('sample '+Num(V,1)+' is '+WithExt(Rest,'.WAV')+', '+Num(Song.Smp[V].Len,1)+' bytes; melody now plays it (c3 as recorded)')
+  end else Say(WithExt(Rest,'.WAV')+': '+Line)
+ end
+ else if (W='use') and IsNumber(Rest,V) and (V>=1) and (V<=T_MAXSMP) then begin
+  if Song.Smp[V].Len=0 then Say('there is no sample '+Num(V,1)) else begin CurSmp:=V; Say('melody plays sample '+Num(V,1)+', '+Song.Smp[V].Name) end
+ end
  else if (W='tunes') and (Rest='') then begin
   Line:=TuneNames(HomeDir+'TUNES.TXT'); if Line='' then Line:=TuneNames('TUNES.TXT');
   if Line='' then Say('TUNES.TXT is missing') else Say('tunes: '+Line)
@@ -471,7 +491,6 @@ begin
   Say(Line)
  end
  else if (W='song') and (Rest<>'') then MakeSong(Rest)
- else if WantsSong(S,HomeDir+'TUNES.TXT') or WantsSong(S,'TUNES.TXT') then MakeSong(S)
  else if W='melody' then Melody(Rest)
  else if (W='acid') and AcidLine(Rest) then Acid(Rest)
  else if (W='show') and (Rest='') then begin if Scripted then Listing end
@@ -486,7 +505,8 @@ begin
   if (Pos(' ',S)=0) and (LineState(Line)=2) then LayLine(Line,'')
   else begin
    Q:=CleanRequest(S);
-   if not BeatTalk(S,Q) then MakeSong(S)
+   (* not a command and not a line: a wish for a song, or a request for the beat expert *)
+   if WantsSong(S,HomeDir+'TUNES.TXT') or WantsSong(S,'TUNES.TXT') or not BeatTalk(S,Q) then MakeSong(S)
    else if Length(Q)>72 then Say('that is too long for the expert: 72 letters at most')
    else if Q='' then Say('?')
    else if not AskReady then Say(AskWhy+'; type a line such as =HOUSE:T120')

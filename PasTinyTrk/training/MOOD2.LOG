@@ -1,0 +1,4 @@
+step 500 loss 0.4068 trained 298/300 held-out pairs 300/300 new wordings 252/300 215s
+step 1000 loss 0.0001 trained 300/300 held-out pairs 300/300 new wordings 266/300 321s
+step 1500 loss 0.0000 trained 300/300 held-out pairs 300/300 new wordings 253/300 422s
+step 2000 loss 0.0000 trained 300/300 held-out pairs 300/300 new wordings 253/300 528s

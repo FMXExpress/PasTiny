@@ -62,12 +62,14 @@ You can also type a line of the beat language directly, and the network is not a
 
 Channels 1 to 3 are the kick, the other drums, and the bass; channel 4 is free for a tune. A pattern is 64 rows, four bars. The nine samples (kick, snare, clap, two hats, bass, lead, two acid sounds) are computed at start, so there are no sample files. Songs are saved as standard `M.K.` modules and can be written out as WAV.
 
-Commands on the typing line (Enter opens it): `save`, `load`, `wav`, `new`, `clear`, `play`, `play song`, `stop`, `pattern N`, `order 0 0 1 2`, `copy N`, `bar N`, `bar all`, `rate N`, `title`, `show`, `row N`, `screen NAME`, `help`, `quit`, and two for notes:
+Commands on the typing line (Enter opens it): `save`, `load`, `wav`, `new`, `clear`, `play`, `play song`, `stop`, `pattern N`, `order 0 0 1 2`, `copy N`, `bar N`, `bar all`, `rate N`, `title`, `show`, `row N`, `screen NAME`, `sample N NAME`, `use N`, `styles`, `tunes`, `help`, `quit`, and two for notes:
 
 ```
 melody e3 . e3 . e3 . . .          a note every 2 rows of channel 4
 acid c2 c2! c3~ . c2 g2!           a 303 line on channel 3, a note a row
 ```
+
+A recorded sound can be an instrument: `sample 10 VOICE` loads `VOICE.WAV` (8 or 16 bit, any rate, first channel) as sample 10, brought to the rate at which C-3 plays it as recorded and cut at 60,000 bytes, about 3.6 seconds. `melody` then plays that sample, at any pitch; `use 7` goes back to the lead. The sound is stored inside the saved module, as every sample of a module is.
 
 In an acid line `!` is an accent, `~` a slide from the note before, `.` a rest and `-` a held row; `up 5` or `down 5` before the notes moves the riff to another chord, and the notes repeat until the bars are full.
 
@@ -119,6 +121,8 @@ The network is asked three times, for the drums. Everything else is tables and r
 
 A sentence that names no tune gets one invented. Nothing is learned for this; it is the old rules of the craft: one of nine chord progressions known to work (the canon's C G A E F C F G among them), a rhythm for each bar from a short list, a chord note wherever a half bar begins and scale steps between, and a form of four phrases (a phrase, the phrase again over the next chords, a second phrase that starts higher, the first again ending on the key note). The letters of the sentence are the seed, so the same sentence gives the same tune. Over 200 invented tunes, every note that begins a half bar was a note of its chord, and 46 of 10,651 notes leapt more than a sixth. Whether they are good tunes nobody has heard.
 
+A second small network, `MOOD.BIN`, reads the sentence for the tune's character and writes one short line, such as `P6:R1:T78`: which progression, how busy the tune is (1 long notes to 3 short ones), and the tempo. "sad" gives a slow minor tune of long notes, "epic and fast" a busy one at 150. It is loaded in the beat expert's place for that one question and the beat expert is put back. Without `MOOD.BIN` a few keywords choose instead.
+
 Any sentence that does not speak of a beat (a track, a tempo, a step) is taken as a wish for a song, so `play me something dark and acid` makes one.
 
 `TUNES.TXT` holds Jingle Bells, Silent Night, Joy to the World, Deck the Halls, Auld Lang Syne and God Rest Ye Merry, Gentlemen, a bar a line (`CHORD note:length ...`, lengths in sixteenths). Add a tune there and it can be asked for. A sentence is taken as a request for a song when it says "song" or "carol", names a tune, or starts with the command `song`. 
@@ -165,6 +169,18 @@ Not checked:
 | Wordings never trained on | 195 | 62 | 43 |
 
 Without the guide the third row is 185 right, 76 refused, 39 wrong. So it combines what it knows, and it recalls wordings more than it reads them: say a thing the way the generator does (`training/gen_beat.py`) and it is nearly always right; say it another way and about one answer in seven is a wrong beat that passes the checks.
+
+### The mood expert
+
+Measured on a first run that kept two words of each of the nine moods out of training (`python3 tests/test_mood.py`, 300 requests a set, integer engine):
+
+| Requests | Whole line right | Chords | Feel | Tempo |
+|---|---|---|---|---|
+| Trained mood words and wordings | 300 | 300 | 300 | 300 |
+| Mood words never trained on ("gloomy", "majestic") | 57 | 59 | 203 | 184 |
+| Trained words in wordings never trained on | 233 | 239 | 274 | 274 |
+
+It does not know what a word means unless it was trained on it: for an unseen word the chords are right 59 times in 300, where guessing would give about 33. What it adds over a keyword list is reading the words it knows in sentences it has not seen. The `MOOD.BIN` in this folder is a second run trained on all 85 words, the 18 held-out ones included, so the table above is not a measurement of that file.
 
 ## Training
 

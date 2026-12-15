@@ -34,16 +34,17 @@ unit TRKARR;
 interface
 type TEmit=procedure(Line:String);
 var ArrWhy:String;                         (* why no song was made, or what was chosen *)
+ MoodFile:String;                          (* the mood expert, MOOD.BIN; '' or missing: keywords choose *)
 (* The tunes of the file by their first names, with commas between; '' if there are none. *)
 function TuneNames(TuneFile:String):String;
-(* Is this sentence a request for a whole song?  It is if it says song or
-   carol, names a tune, or has a word that tunes share, such as christmas. *)
+(* Is this sentence a request for a whole song?  It is if it says song,
+   carol, tune, music, melody or piece, names a tune, or has a word that tunes share, such as christmas. *)
 function WantsSong(Request,TuneFile:String):Boolean;
 (* False and ArrWhy if no tune could be had.  Emit must be a far procedure. *)
 function Arrange(Request,TuneFile:String; Emit:TEmit):Boolean;
 
 implementation
-uses BEATLANG,TRKASK;
+uses BEATLANG,TRKASK,MOODLANG;
 const
  MAXBARS=32;
  Riffs:array[0..2] of String[64]=(
@@ -159,9 +160,10 @@ function WantsSong(Request,TuneFile:String):Boolean;
 var Q:String; Sure:Boolean;
 begin
  Q:=CleanRequest(Request);
- WantsSong:=Has(Q,'song') or Has(Q,'carol');
- if not (Has(Q,'song') or Has(Q,'carol')) then
-  if PickTune(Q,TuneFile,Sure)<>0 then WantsSong:=Sure or Tagged
+ WantsSong:=True;
+ if Has(Q,'song') or Has(Q,'carol') or Has(Q,'tune') or Has(Q,'music') or Has(Q,'melody') or Has(Q,'piece') then Exit;
+ WantsSong:=False;
+ if PickTune(Q,TuneFile,Sure)<>0 then WantsSong:=Sure or Tagged
 end;
 
 (* Read tune number Want: its bars into Chord and Tune. *)
@@ -287,9 +289,11 @@ const
  Progs:array[0..NPROG-1] of String[8]=(
   'CGAEFCFG','CGAF','CAFG','CFAG','FGAC',          (* in C major *)
   'AFCG','AGFE','AFGA','ADFG');                    (* in A minor *)
- NRHY=9;
+ NRHY=11;
  Rhythms:array[0..NRHY-1] of String[12]=(
-  '4444','6244','448','628','22444','42244','844','664','33244');
+  '4444','6244','448','628','22444','42244','844','664','33244','88','2222224');
+ (* which of them a tune of long notes, a mixed one and a busy one draw from *)
+ Feels:array[1..3] of String[8]=('23679','0123578','04581:');     (* digits; ':' is 10 *)
  NEND=3;
  Endings:array[0..NEND-1] of String[4]=('88','C4','G');       (* lengths as letters of 0..9, A=10 ... G=16 *)
 var Seed:Longint;
@@ -325,12 +329,12 @@ end;
 
 type TMotif=record Rhy:array[0..3] of Byte; Step:array[0..3,0..7] of ShortInt end;
 
-procedure NewMotif(var M:TMotif);
+procedure NewMotif(var M:TMotif; Feel:Integer);
 const Strong:array[0..5] of ShortInt=(-2,-1,0,1,1,2); Weak:array[0..4] of ShortInt=(-1,-1,1,1,0);
 var B,I:Integer;
 begin
  for B:=0 to 3 do begin
-  M.Rhy[B]:=Rnd(NRHY);
+  M.Rhy[B]:=Ord(Feels[Feel][Rnd(Length(Feels[Feel]))+1])-48;
   for I:=0 to 7 do if I=0 then M.Step[B,I]:=Strong[Rnd(6)] else M.Step[B,I]:=Weak[Rnd(5)]
  end
 end;
@@ -366,8 +370,9 @@ begin
  end
 end;
 
-(* Fill Chord and Tune with sixteen bars.  Minor: 0 the seed chooses, 1 major, 2 minor. *)
-procedure Invent(Q:String; Minor:Integer; var Name:String);
+(* Fill Chord and Tune with sixteen bars.  Prog is the progression, or -1:
+   then Minor says 0 the seed chooses, 1 major, 2 minor.  Feel is 1..3. *)
+procedure Invent(Q:String; Prog,Minor,Feel:Integer; var Name:String);
 var I,P,Tonic:Integer; A,B:TMotif; Pr:String;
 begin
  Seed:=7; for I:=1 to Length(Q) do Seed:=(Seed*31+Ord(Q[I])) mod 2147483;
@@ -377,12 +382,14 @@ begin
   2: P:=NMAJOR+Rnd(NPROG-NMAJOR)
  else P:=Rnd(NPROG)
  end;
+ if (Prog>=0) and (Prog<NPROG) then P:=Prog;
+ if (Feel<1) or (Feel>3) then Feel:=2;
  Pr:=Progs[P]; if Length(Pr)=4 then Pr:=Pr+Pr;
  if P<NMAJOR then Tonic:=7 else Tonic:=5;
  Bars:=16;
  for I:=0 to 15 do Chord[I]:=Pr[I mod 8+1];
  Chord[15]:=DegStr(Tonic)[1]; Chord[15][1]:=UpCase(Chord[15][1]);
- NewMotif(A); NewMotif(B);
+ NewMotif(A,Feel); NewMotif(B,Feel);
  Phrase(A,0,Tonic+2,Tonic,False);
  Phrase(A,4,Tonic+2,Tonic,False);
  Phrase(B,8,Tonic+4,Tonic,False);
@@ -392,10 +399,10 @@ begin
 end;
 
 function Arrange(Request,TuneFile:String; Emit:TEmit):Boolean;
-var Made:Boolean; Q,Name,Style,Beat,Fill,NoKick,Line,S:String; Which,Tempo,Asked,I,J,V,E,NPat,P,B,Riff:Integer;
+var Made,Mooded:Boolean; MProg,MFeel,MTempo:Integer; MLine:String; Q,Name,Style,Beat,Fill,NoKick,Line,S:String; Which,Tempo,Asked,I,J,V,E,NPat,P,B,Riff:Integer;
  Sure,AcidBass:Boolean; W,Rest:String; A1,A2:Integer;
 begin
- Arrange:=False; Q:=CleanRequest(Request);
+ Arrange:=False; Mooded:=False; Q:=CleanRequest(Request);
  Which:=PickTune(Q,TuneFile,Sure);
  (* a tune of the table if the sentence names one, or has a word that tunes
     share and does not ask for a new one; else one is invented *)
@@ -405,7 +412,11 @@ begin
   I:=0;
   if Has(Q,'minor') or Has(Q,'dark') or Has(Q,'sad') or Has(Q,'acid') then I:=2;
   if Has(Q,'major') or Has(Q,'happy') or Has(Q,'bright') then I:=1;
-  Invent(Q,I,Name); Tempo:=128; if Has(Q,'acid') then Tempo:=132
+  (* the mood expert reads the sentence and chooses the progression, how busy
+     the tune is and the tempo; without it a few keywords do *)
+  Mooded:=(MoodFile<>'') and AskMood(MoodFile,Q,MLine) and MoodParse(MLine,MProg,MFeel,MTempo);
+  if Mooded then begin Invent(Q,MProg,0,MFeel,Name); Tempo:=MTempo; Emit('; mood '+MLine) end
+  else begin Invent(Q,-1,I,2,Name); Tempo:=128; if Has(Q,'acid') then Tempo:=132 end
  end
  else if not ReadTune(TuneFile,Which,Name,Tempo) then begin ArrWhy:='the tune could not be read'; Exit end;
  (* the style: a pattern of the bank that the sentence names *)
@@ -464,7 +475,8 @@ begin
  Emit('pattern 1');
  ArrWhy:=Name+' as '+Style+' at '+Num(Tempo)+' bpm, '+Num(NPat+2)+' patterns';
  if AcidBass then ArrWhy:=ArrWhy+', an acid line';
- if Made then ArrWhy:=ArrWhy+' (the tune is invented)'
+ if Made and Mooded then ArrWhy:=ArrWhy+' (the tune is invented, mood '+MLine+')'
+ else if Made then ArrWhy:=ArrWhy+' (the tune is invented)'
  else if not Sure then ArrWhy:=ArrWhy+' (the tune was my choice)';
  Arrange:=True
 end;
