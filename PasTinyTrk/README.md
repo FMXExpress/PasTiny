@@ -121,6 +121,22 @@ The demos, each a module made by running its script (`TRACKER < songs\NAME.TXT`)
 
 The first six scripts were typed by hand. The arranger writes such a script from one sentence.
 
+### Sound in DOS: Sound Blaster, AdLib or the PC speaker
+
+The tracker takes the first of the three it finds, and `device sb`, `device adlib`, `device speaker`, `device none` or `device auto` chooses.
+
+| Device | What you hear |
+|---|---|
+| Sound Blaster 2.0 or later | The samples, mixed: what the `.WAV` render holds. |
+| AdLib (OPL2, port 388) | Four FM voices. The card cannot play samples, so each of the kit's nine has an FM instrument made for it, chosen by the sample's name. Slides, vibrato, arpeggio, volume and tremolo follow the song tick by tick. |
+| PC speaker | One square wave. A drum has it for the one to three ticks it lasts (the kick falls in pitch, the others are a rattle), and otherwise the notes that sound take turns, a tick each. |
+
+A module from elsewhere plays on the AdLib and the speaker with the right notes and the wrong sounds: a sample whose name holds none of the kit's names is a plain held tone if it loops and a plucked one if it does not, and its pitch is right only if it is cut to 32 bytes a cycle.
+
+The same song recorded from DOSBox-X through each: [Sound Blaster](docs/heard/happy-sb.mp3), [AdLib](docs/heard/happy-adlib.mp3), [PC speaker](docs/heard/happy-speaker.mp3).
+
+In a script, `play` and `play song` make no sound until a `device` line names one; then they play to the end before the next line is read.
+
 ## A whole song from one sentence
 
 ```
@@ -183,13 +199,19 @@ Run `python3 tests/test_beat.py` for the first five rows, and add `--model` for 
 | Arranger without the network | four sentences to whole songs, no failures |
 | Mixer commands | 11 measured on a pure tone (pitch, level, timing), no failures |
 | DOS build under DOSBox-X (386) against the Linux build | `XMASACID.MOD` and `XMASACID.WAV` byte-identical |
-| The `TRACKER.EXE` of `dist/PASTRK.ZIP` under DOSBox-X as a 386, coprocessor on and off | `HAPPY` and `XMASACID` scripts: `.MOD` files identical to the checked-in ones, `.WAV` files identical between the two runs |
+| The `TRACKER.EXE` of `dist/PASTRK.ZIP` under DOSBox-X as a 386, coprocessor on and off | `HAPPY` script: `.MOD` identical to the checked-in one, `.WAV` identical to the Linux render; a pattern played through all three devices in both |
+| What the AdLib and the speaker are sent (`tests/FMTEST.PAS`) | 8 checks of pitch and timing on a test song, no failures |
+| Sound Blaster, recorded from DOSBox-X, against the `.WAV` render | all 84 s of `HAPPY` played; fifteen 0.1 s stretches match the render with correlation 0.80 to 1.00 |
+| PC speaker, recorded, against what it was sent | of 2,964 ticks holding a note of 110 to 1000 Hz, 2,851 measured at that pitch |
+| AdLib, recorded, against what it was sent | of 2,159 held melody notes, the note is the strongest pitch near it in 1,806; the kick shows where it was struck |
+| Interactive screen under DOSBox-X, keys typed by the emulator | load, `device adlib`, F5, F8, F10: every key taken, 15 s of sound while the screen followed the song |
 | Windows build | every unit compiles with Free Pascal's Win16 compiler; not linked, not run |
 
 Not checked:
 
-- The repository's owner listened to the WAV renders of the demos and found they sounded good. That is one listener, on the renders: the rebuilt `INVENT` demo (it changed when the mood expert arrived) has not been heard, and nothing has been heard through the Sound Blaster or Windows code.
-- The Sound Blaster code has not played a note. One attempt to drive the interactive DOS screen under DOSBox-X hung and was stopped; the cause is not known.
+- The repository's owner listened to the WAV renders of the demos and found they sounded good. That is one listener, on the renders: the rebuilt `INVENT` demo (it changed when the mood expert arrived) has not been heard, and nothing has been heard through the Windows code. The three recordings above have been measured and not listened to: whether the AdLib instruments and the speaker's turn-taking sound good, no one has yet said.
+- The three devices have played only in DOSBox-X. The recordings run 0.4 to 0.5% long for all three alike, which is put down to the recording and not measured further.
+- The emulator's key typing failed on some runs against a ten-line test program too, so the interactive screen has one good run to its name.
 - The Windows `waveOut` code has not run, and the project has not been compiled with Delphi 1 itself. `tests/fpcwin/MMSYSTEM.PAS` is a stand-in written from memory for the Free Pascal check.
 - Nothing has run on real hardware.
 

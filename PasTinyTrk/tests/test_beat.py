@@ -200,6 +200,40 @@ def effects():
     return bad
 
 
+def devices():
+    """What the AdLib card and the PC speaker are sent, tick by tick, without the hardware."""
+    exe = build('TRACKER.PAS'); fm = build('tests/FMTEST.PAS')
+    lines = ['tempo 125', 'bar 1', 'K@0,@8', 'melody every 16 a2 c3', 'fx 4 16 E1F', 'order 0', 'save DEV', 'quit']
+    subprocess.run([str(exe)], input='\n'.join(lines) + '\n', capture_output=True, text=True, cwd=tmp)
+    out = subprocess.run([str(fm), str(tmp / 'DEV.MOD')], capture_output=True, text=True).stdout.split('\n')
+    ticks, cur = [], None
+    for l in out:
+        p = l.split()
+        if p and p[0] == 'T': cur = {'F': [], 'S': []}; ticks.append(cur)
+        elif p and p[0] in 'FS': cur[p[0]].append(tuple(map(int, p[1:])))
+    ticks = ticks[1:]; bad = 0; checks = []
+    checks.append(('64 rows of 6 ticks, less the last', len(ticks) == 383 and out[-2] == 'END 383'))
+    reg, hz = {}, {}
+    def fm_hz(c): b = reg.get(0xB0 + c, 0); return ((reg.get(0xA0 + c, 0) | (b & 3) << 8) * 49716 / 2 ** (20 - (b >> 2 & 7)), bool(b & 32))
+    for i, t in enumerate(ticks):
+        for r, v in t['F']: reg[r] = v
+        hz[i] = (fm_hz(0), fm_hz(3))
+    lead = lambda period: 3546895 / period / 32            # the lead is 32 bytes a cycle
+    near = lambda got, want: abs(got / want - 1) < 0.01
+    checks.append(('AdLib melody a2', hz[0][1][1] and near(hz[0][1][0], lead(254))))
+    checks.append(('AdLib melody c3, fine slide up', hz[96][1][1] and near(hz[96][1][0], lead(214 - 15))))
+    checks.append(('AdLib kick falls 150, 90, 55 Hz', all(near(hz[k][0][0], w) for k, w in ((0, 150), (1, 90), (2, 55), (48, 150)))))
+    checks.append(('AdLib kick struck twice', sum(1 for t in ticks for r, v in t['F'] if r == 0xB0 and v & 32) == 6))  # two strikes of three pitches
+    spk = [t['S'][-1][0] if t['S'] else None for t in ticks]
+    checks.append(('speaker kick first', spk[0:3] == [1193182 // 220, 1193182 // 140, 1193182 // 80]))
+    checks.append(('speaker then the melody', spk[3] is not None and near(1193182 / spk[3], lead(254))))
+    checks.append(('speaker follows the slide', spk[96] is not None and near(1193182 / spk[96], lead(199))))
+    for name, ok in checks:
+        if not ok: bad += 1; print('devices: wrong:', name)
+    print(f'devices: {len(checks)} checks of what the AdLib and the speaker are sent, {bad} failures')
+    return bad
+
+
 def script():
     """The tracker run from a script, without the expert: commands, lines, melody, files."""
     import shutil
@@ -283,7 +317,7 @@ the beat expert BEAT.BIN is not there; type a line such as =HOUSE:T120
 
 
 if __name__ == '__main__':
-    bad = language() + tracker() + script() + arranger() + effects()
+    bad = language() + tracker() + script() + arranger() + effects() + devices()
     if '--model' in sys.argv:
         model('--show' in sys.argv)
     sys.exit(1 if bad else 0)
