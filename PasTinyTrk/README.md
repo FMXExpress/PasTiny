@@ -209,7 +209,7 @@ Run `python3 tests/test_beat.py` for the first five rows, and add `--model` for 
 
 Not checked:
 
-- The repository's owner listened to the WAV renders of the demos and found they sounded good. That is one listener, on the renders: the rebuilt `INVENT` demo (it changed when the mood expert arrived) has not been heard, and nothing has been heard through the Windows code. The three recordings above have been measured and not listened to: whether the AdLib instruments and the speaker's turn-taking sound good, no one has yet said.
+- The repository's owner listened to the WAV renders of the demos and found they sounded good. That is one listener, on the renders: the rebuilt `INVENT` demo (it changed when the mood expert arrived) has not been heard, and nothing has been heard through the Windows code. The owner also listened to the AdLib and speaker recordings above and found the Sound Blaster the better of the two cards: the AdLib's FM instruments are a first design and have not been tuned by ear.
 - The three devices have played only in DOSBox-X. The recordings run 0.4 to 0.5% long for all three alike, which is put down to the recording and not measured further.
 - The emulator's key typing failed on some runs against a ten-line test program too, so the interactive screen has one good run to its name.
 - The Windows `waveOut` code has not run, and the project has not been compiled with Delphi 1 itself. `tests/fpcwin/MMSYSTEM.PAS` is a stand-in written from memory for the Free Pascal check.
