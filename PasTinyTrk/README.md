@@ -4,6 +4,8 @@ A four-channel MOD tracker where you type what the drums and the bass should do,
 
 ![The tracker with a pattern of the acid Silent Night](docs/tracker.png)
 
+**[Download PASTRK.ZIP](dist/PASTRK.ZIP)** for DOS: the program, both networks, the eleven demo songs as `.MOD` files with the scripts that made them, and `CWSDPMI.EXE`. It needs a 386 and no coprocessor. It also plays any four-channel `.MOD`: `load NAME`, then `play song`.
+
 The picture is the tracker's own 80 x 25 screen, written out by the `screen` command of a script on the Linux build and drawn with a modern font; on a VGA card the letters are the card's.
 
 ```
@@ -161,10 +163,13 @@ Any sentence that does not speak of a beat (a track, a tempo, a step) is taken a
 | Target | Command |
 |---|---|
 | DOS, 386 (go32v2) | `ppcross386 -Tgo32v2 -Mtp -O2 -Cp80386 -Fu..\PasTinyAsm TRACKER.PAS` |
+| DOS, 386 without a coprocessor (the program in `dist/PASTRK.ZIP`) | `FPC_X=... FPC_SRC=... sh tests/build_dos.sh` |
 | Windows 3.1, Delphi 1 | `DCC /B /U..\DELPHI1 TRKWIN.DPR` |
 | Linux, for scripts and tests | `fpc -Mtp -Fu../PasTinyAsm TRACKER.PAS` |
 
-Keep `BEAT.BIN` and `BEATS.TXT` beside the program. The DOS build needs `CWSDPMI.EXE`.
+Keep `BEAT.BIN`, `MOOD.BIN`, `BEATS.TXT` and `TUNES.TXT` beside the program. The DOS build needs `CWSDPMI.EXE`.
+
+The first DOS command links Free Pascal's stock run-time library, which copies memory through the coprocessor: without one that program prints garbage and stops. `tests/build_dos.sh` compiles the system unit again from the unchanged Free Pascal 3.2.2 sources with `-dOLD_ASSEMBLER`, as the main PasTiny build does, and links against that.
 
 ## What has been checked, and what has not
 
@@ -178,6 +183,7 @@ Run `python3 tests/test_beat.py` for the first five rows, and add `--model` for 
 | Arranger without the network | four sentences to whole songs, no failures |
 | Mixer commands | 11 measured on a pure tone (pitch, level, timing), no failures |
 | DOS build under DOSBox-X (386) against the Linux build | `XMASACID.MOD` and `XMASACID.WAV` byte-identical |
+| The `TRACKER.EXE` of `dist/PASTRK.ZIP` under DOSBox-X as a 386, coprocessor on and off | `HAPPY` and `XMASACID` scripts: `.MOD` files identical to the checked-in ones, `.WAV` files identical between the two runs |
 | Windows build | every unit compiles with Free Pascal's Win16 compiler; not linked, not run |
 
 Not checked:
@@ -185,7 +191,6 @@ Not checked:
 - The repository's owner listened to the WAV renders of the demos and found they sounded good. That is one listener, on the renders: the rebuilt `INVENT` demo (it changed when the mood expert arrived) has not been heard, and nothing has been heard through the Sound Blaster or Windows code.
 - The Sound Blaster code has not played a note. One attempt to drive the interactive DOS screen under DOSBox-X hung and was stopped; the cause is not known.
 - The Windows `waveOut` code has not run, and the project has not been compiled with Delphi 1 itself. `tests/fpcwin/MMSYSTEM.PAS` is a stand-in written from memory for the Free Pascal check.
-- The stock go32v2 run-time library uses the coprocessor for some memory moves. For a 386 without one, rebuild it the way PasTinyAsm does.
 - Nothing has run on real hardware.
 
 ## How well the network reads
