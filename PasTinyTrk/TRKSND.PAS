@@ -7,8 +7,18 @@ unit TRKSND;
 
      DOS, Free Pascal go32v2   Sound Blaster 2.0 or later (or compatible):
                                8 bit auto-initialised DMA, set by BLASTER
+                               AdLib (OPL2) at port 388, four FM voices
+                               the PC speaker, one square wave
      Windows 3.1, Delphi 1     waveOut of MMSYSTEM, four buffers
      anything else             no device; SndOpen says so
+
+   The AdLib card and the speaker cannot play samples: for them SndPoll
+   moves the song on a tick at a time (TRKMIX.PlayTick) and TRKFM says
+   what to send.  The time comes from counter 0 of the timer chip, read
+   and not hooked; SndStart sets it to count straight down (mode 2) and
+   SndStop puts back the square wave the BIOS sets (mode 3).  The clock
+   of DOS runs on as before.  A poll must come at least every 55 ms,
+   or the song falls behind by what was missed.
 
    While no one polls (the beat expert is thinking, a file is written) the
    tracker stops the sound first.
@@ -19,6 +29,9 @@ unit TRKSND;
 {$IFDEF WIN16}{$DEFINE TRKWIN}{$ENDIF}
 {$R-}{$Q-}
 interface
+const SND_AUTO=0; SND_BLASTER=1; SND_ADLIB=2; SND_SPEAKER=3; SND_NONE=4;
+(* Which device SndOpen is to look for.  SND_AUTO takes the first that is there, in this order. *)
+var SndWant:Integer;
 (* Find the device.  False if there is none; SndName then says why. *)
 function SndOpen:Boolean;
 procedure SndClose;
@@ -29,7 +42,7 @@ procedure SndPoll;
 function SndName:String;
 
 implementation
-uses TRKMIX{$IFDEF GO32V2},Go32,Dos,TRKSYS{$ENDIF}{$IFDEF TRKWIN},WinTypes,WinProcs,MMSystem{$ENDIF};
+uses TRKMIX{$IFDEF GO32V2},Go32,Dos,TRKSYS,TRKFM{$ENDIF}{$IFDEF TRKWIN},WinTypes,WinProcs,MMSystem{$ENDIF};
 var Name:String[60]; Open,Running:Boolean;
 
 function SndName:String;
@@ -42,7 +55,7 @@ begin SndName:=Name end;
 (* writes that many new bytes behind it.                                *)
 const BUFSIZE=4096;
  PagePort:array[0..3] of Word=($87,$83,$81,$82);
-var Base,Irq,Dma:Word; DosSeg,DosSel,BufOfs:Word; WritePos,LastPlay:Word; OldMask:Byte;
+var Kind:Integer; AskedRate:Word; Base,Irq,Dma:Word; DosSeg,DosSel,BufOfs:Word; WritePos,LastPlay:Word; OldMask:Byte;
  Work:array[0..BUFSIZE-1] of Byte;
 
 procedure Wait(Ms:Integer);
@@ -115,10 +128,10 @@ begin
  WritePos:=(WritePos+N) mod BUFSIZE
 end;
 
-function SndOpen:Boolean;
+function SbOpen:Boolean;
 var S:String; R:Longint; Lin:Longint; V1,V2:Byte;
 begin
- SndOpen:=False; Open:=False; Running:=False;
+ SbOpen:=False;
  S:=GetEnv('BLASTER');
  if S='' then begin Name:='no sound: BLASTER is not set'; Exit end;
  Base:=Setting(S,'A',True,$220); Irq:=Setting(S,'I',False,5); Dma:=Setting(S,'D',False,1);
@@ -136,13 +149,15 @@ begin
  if (Lin and $FFFF)+BUFSIZE>$10000 then BufOfs:=BUFSIZE;
  Str(MixRate,S);
  Name:='Sound Blaster '+Chr(48+V1)+'.'+Chr(48+V2 div 10)+Chr(48+V2 mod 10)+', '+S+' Hz';
- Open:=True; SndOpen:=True
+ SbOpen:=True
 end;
 
-procedure SndStart;
+procedure SbStart;
 var Lin:Longint; I:Integer;
 begin
- if not Open or Running then Exit;
+ (* the card takes its rate as 1000000 / n for a whole n: mix at exactly that
+    (22222 for 22050), or every note would be a little sharp *)
+ AskedRate:=MixRate; MixRate:=1000000 div (1000000 div MixRate);
  WritePos:=0; Feed(BUFSIZE); WritePos:=0; LastPlay:=0;
  (* the card's interrupt is not used: keep it from the BIOS while playing *)
  if Irq<8 then begin OldMask:=InPortB($21); OutPortB($21,OldMask or (1 shl Irq)) end
@@ -156,36 +171,147 @@ begin
  OutPortB(Dma*2+1,(BUFSIZE-1) and 255); OutPortB(Dma*2+1,(BUFSIZE-1) shr 8);
  OutPortB($0A,Dma);
  DspWrite($D1);                                (* speaker on *)
- DspWrite($40); DspWrite(256-1000000 div MixRate);
+ DspWrite($40); DspWrite(256-1000000 div AskedRate);
  DspWrite($48); DspWrite((BUFSIZE-1) and 255); DspWrite((BUFSIZE-1) shr 8);
- DspWrite($1C);                                (* 8 bit auto-initialised output *)
+ DspWrite($1C)                                 (* 8 bit auto-initialised output *)
+end;
+
+procedure SbStop;
+begin
+ DspWrite($D0); DspWrite($DA); DspWrite($D3);
+ OutPortB($0A,4 or Dma);
+ DspReset;
+ InPortB(Base+$E);
+ if Irq<8 then OutPortB($21,OldMask) else OutPortB($A1,OldMask);
+ MixRate:=AskedRate
+end;
+
+procedure SbPoll;
+var P:Word;
+begin
+ InPortB(Base+$E);                             (* let the card raise its next interrupt *)
+ P:=PlayPos;
+ Feed((P+BUFSIZE-LastPlay) mod BUFSIZE); LastPlay:=P
+end;
+
+(* ------------------------------------------------------------------ *)
+(* AdLib and the speaker: the ports, and the time.                      *)
+var LastPit:Word; Owed:Longint;
+
+(* The chip wants 3.3 microseconds after the register number and 23 after
+   the value.  A read of its port takes a microsecond or more on the bus
+   whatever the processor, so the waits are counted in reads. *)
+procedure AdlibOut(Reg,Value:Byte);
+var I:Integer;
+begin
+ OutPortB($388,Reg); for I:=1 to 6 do InPortB($388);
+ OutPortB($389,Value); for I:=1 to 35 do InPortB($388)
+end;
+
+(* The card is there if its first timer runs out when started. *)
+function AdlibThere:Boolean;
+var A,B:Byte; I:Integer;
+begin
+ AdlibOut(4,$60); AdlibOut(4,$80);
+ A:=InPortB($388);
+ AdlibOut(2,$FF); AdlibOut(4,$21);
+ for I:=1 to 300 do InPortB($388);
+ B:=InPortB($388);
+ AdlibOut(4,$60); AdlibOut(4,$80);
+ AdlibThere:=((A and $E0)=0) and ((B and $E0)=$C0)
+end;
+
+(* Timer 2 drives the speaker; bits 0 and 1 of port 61 let it through. *)
+procedure SpeakerOut(Divisor:Word);
+begin
+ if Divisor=0 then OutPortB($61,InPortB($61) and $FC)
+ else begin
+  OutPortB($43,$B6); OutPortB($42,Lo(Divisor)); OutPortB($42,Hi(Divisor));
+  OutPortB($61,InPortB($61) or 3)
+ end
+end;
+
+function PitNow:Word;
+var L,H:Byte;
+begin
+ OutPortB($43,0); L:=InPortB($40); H:=InPortB($40);
+ PitNow:=Word(H)*256+L
+end;
+
+procedure NoteStart;
+begin
+ OutPortB($43,$34); OutPortB($40,0); OutPortB($40,0);
+ LastPit:=PitNow;
+ if Tempo<32 then Owed:=93217 else Owed:=2982955 div Tempo;   (* the first tick at once *)
+ if Kind=SND_ADLIB then FmReset else SpkReset
+end;
+
+procedure NoteStop;
+begin
+ if Kind=SND_ADLIB then FmReset else SpkReset;
+ OutPortB($43,$36); OutPortB($40,0); OutPortB($40,0)
+end;
+
+procedure NotePoll;
+var N:Word; Len:Longint; Done:Integer;
+begin
+ N:=PitNow; Owed:=Owed+Word(LastPit-N); LastPit:=N;
+ Done:=0;
+ repeat
+  if Tempo<32 then Len:=93217 else Len:=2982955 div Tempo;  (* a tick is 2.5 / Tempo seconds of 1193182 counts *)
+  if Owed<Len then Done:=-1
+  else begin
+   Owed:=Owed-Len; Inc(Done);
+   if Done>=4 then Owed:=0;                                 (* too far behind: do not race to catch up *)
+   if Playing then begin
+    PlayTick;
+    if Kind=SND_ADLIB then FmTick else SpkTick
+   end else if Kind=SND_ADLIB then FmReset else SpkReset
+  end
+ until (Done<0) or (Done>=4);
+ if Kind=SND_SPEAKER then SpkPoll
+end;
+
+function SndOpen:Boolean;
+var Why:String;
+begin
+ SndOpen:=False; Open:=False; Running:=False; Kind:=SND_NONE;
+ if SndWant=SND_NONE then begin Name:='no sound: switched off'; Exit end;
+ if (SndWant=SND_AUTO) or (SndWant=SND_BLASTER) then
+  if SbOpen then Kind:=SND_BLASTER else if SndWant=SND_BLASTER then Exit;
+ Why:=Name;
+ if (Kind=SND_NONE) and ((SndWant=SND_AUTO) or (SndWant=SND_ADLIB)) then
+  if AdlibThere then begin Kind:=SND_ADLIB; Name:='AdLib, four FM voices' end
+  else if SndWant=SND_ADLIB then begin Name:='no sound: no AdLib card answers at port 388'; Exit end;
+ if Kind=SND_NONE then begin Kind:=SND_SPEAKER; Name:='PC speaker, one voice' end;
+ FmOut:=AdlibOut; SpkOut:=SpeakerOut;
+ Open:=True; SndOpen:=True
+end;
+
+procedure SndStart;
+begin
+ if not Open or Running then Exit;
+ if Kind=SND_BLASTER then SbStart else NoteStart;
  Running:=True
 end;
 
 procedure SndStop;
 begin
  if not Running then Exit;
- DspWrite($D0); DspWrite($DA); DspWrite($D3);
- OutPortB($0A,4 or Dma);
- DspReset;
- InPortB(Base+$E);
- if Irq<8 then OutPortB($21,OldMask) else OutPortB($A1,OldMask);
+ if Kind=SND_BLASTER then SbStop else NoteStop;
  Running:=False
 end;
 
 procedure SndPoll;
-var P:Word;
 begin
  if not Running then Exit;
- InPortB(Base+$E);                             (* let the card raise its next interrupt *)
- P:=PlayPos;
- Feed((P+BUFSIZE-LastPlay) mod BUFSIZE); LastPlay:=P
+ if Kind=SND_BLASTER then SbPoll else NotePoll
 end;
 
 procedure SndClose;
 begin
  SndStop;
- if Open then global_dos_free(DosSel);
+ if Open and (Kind=SND_BLASTER) then global_dos_free(DosSel);
  Open:=False
 end;
 {$ELSE}
@@ -277,5 +403,5 @@ procedure SndClose; begin end;
 {$ENDIF}
 
 begin
- Name:='no sound'; Open:=False; Running:=False
+ Name:='no sound'; Open:=False; Running:=False; SndWant:=SND_AUTO
 end.

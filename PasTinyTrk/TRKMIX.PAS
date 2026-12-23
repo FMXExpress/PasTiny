@@ -7,6 +7,10 @@ unit TRKMIX;
    calls it to write a song to a .WAV file, which is also how the player
    is tested without a sound card.
 
+   A card that makes its own notes (AdLib, the PC speaker) cannot take
+   bytes.  For those PlayTick moves the song on by one tick without
+   mixing, and Voice tells what each channel is doing then.
+
    Whole numbers only.  Commands played: 0 arpeggio, 1 and 2 slide up and
    down, 9 sample offset, A volume slide, B jump, C volume, D pattern
    break, F speed and tempo.
@@ -34,6 +38,18 @@ procedure Mix(var Buf; Count:Word);
 (* The song once through, or at most MaxSeconds.  False if the file could not be written. *)
 function RenderWav(FileName:String; MaxSeconds:Integer):Boolean;
 
+(* What a channel does in the tick PlayTick has just begun. *)
+type TVoice=record
+ Sounding:Boolean;             (* a sample is running and its volume is not 0 *)
+ Fresh:Boolean;                (* the note was struck in this tick *)
+ Smp:Byte;                     (* its sample, 1..T_MAXSMP, or 0 *)
+ Period:Integer;               (* as slides, vibrato and arpeggio have bent it *)
+ Vol:Integer                   (* 0..64, tremolo counted *)
+end;
+(* One tick on, which lasts 2500 / Tempo milliseconds.  Mix must not be called in between. *)
+procedure PlayTick;
+procedure Voice(C:Integer; var V:TVoice);
+
 implementation
 
 type TChan=record
@@ -44,7 +60,8 @@ type TChan=record
  Target:Integer; Glide:Byte;            (* command 3: the period slid to, and how fast *)
  OutVol:Integer;                        (* Vol as it sounds in this tick: tremolo moves it *)
  VibPos,VibSpd,VibDep,TremPos,TremSpd,TremDep:Byte;
- Late,LateSmp:Byte                      (* ED: the note that waits, and its sample *)
+ Late,LateSmp:Byte;                     (* ED: the note that waits, and its sample *)
+ Smp:Byte; Heard:Integer; Fresh:Boolean (* for Voice: the sample, the period as bent, a note just struck *)
 end;
 var Ch:array[0..T_CHANS-1] of TChan;
  Tick:Integer; Left:Longint;              (* bytes left in the tick *)
@@ -56,6 +73,7 @@ procedure SetPeriod(var C:TChan; Per:Integer);
 var Hz:Longint;
 begin
  if Per<57 then Per:=57 else if Per>1712 then Per:=1712;
+ C.Heard:=Per;
  Hz:=3546895 div Per;
  C.StepI:=Hz div MixRate;
  C.StepF:=((Hz mod MixRate) shl 16) div MixRate
@@ -91,12 +109,12 @@ procedure Trigger(var C:TChan; N:Byte);
 begin
  C.Note:=N; C.Period:=Periods[N]; SetPeriod(C,C.Period);
  C.Pos:=0; C.Frac:=0; C.Active:=(C.Data<>nil) and (C.Len>0); C.Target:=C.Period;
- C.VibPos:=0; C.TremPos:=0
+ C.VibPos:=0; C.TremPos:=0; C.Fresh:=True
 end;
 
 procedure TakeSample(var C:TChan; S:Byte);
 begin
- C.Data:=Song.Smp[S].Data; C.Len:=Song.Smp[S].Len;
+ C.Smp:=S; C.Data:=Song.Smp[S].Data; C.Len:=Song.Smp[S].Len;
  C.LoopS:=Song.Smp[S].LoopStart; C.LoopL:=Song.Smp[S].LoopLen;
  C.Vol:=Song.Smp[S].Volume
 end;
@@ -202,7 +220,7 @@ begin
    $6: begin Vibrato(Ch[C]); VolSlide(Ch[C]) end;
    $A: VolSlide(Ch[C]);
    $E: case X of
-        $9: if (Y<>0) and (Tick mod Y=0) and (Data<>nil) and (Len>0) then begin Pos:=0; Frac:=0; Active:=True end;
+        $9: if (Y<>0) and (Tick mod Y=0) and (Data<>nil) and (Len>0) then begin Pos:=0; Frac:=0; Active:=True; Fresh:=True end;
         $C: if Tick=Y then Vol:=0;
         $D: if (Late<>0) and (Tick=Y) then begin
              if (LateSmp>=1) and (LateSmp<=T_MAXSMP) then TakeSample(Ch[C],LateSmp);
@@ -283,6 +301,33 @@ begin
   end;
   Inc(Done,N); Left:=Left-N
  end
+end;
+
+procedure PlayTick;
+var C:Integer;
+begin
+ if not Playing then Exit;
+ for C:=0 to T_CHANS-1 do with Ch[C] do begin
+  (* the tick that is over: the sample has run on by as many bytes as Mix would have played *)
+  if Active and (Heard<>0) then begin
+   Pos:=Pos+((3546895 div Heard)*5) div (Longint(Tempo)*2);
+   if Pos>=Len then
+    if LoopL>2 then begin
+     repeat Pos:=Pos-LoopL until Pos<Longint(LoopS)+LoopL;
+     if Pos<0 then Pos:=0;
+     Len:=LoopS+LoopL
+    end else Active:=False
+  end;
+  Fresh:=False
+ end;
+ Advance; Left:=0
+end;
+
+procedure Voice(C:Integer; var V:TVoice);
+begin
+ V.Sounding:=Playing and Ch[C].Active and (Ch[C].OutVol>0);
+ V.Fresh:=Playing and Ch[C].Fresh and Ch[C].Active;
+ V.Smp:=Ch[C].Smp; V.Period:=Ch[C].Heard; V.Vol:=Ch[C].OutVol
 end;
 
 function RenderWav(FileName:String; MaxSeconds:Integer):Boolean;

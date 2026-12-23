@@ -194,6 +194,21 @@ end;
 procedure StopPlay;
 begin SndStop; PlayStop; Dirty:=True end;
 
+(* A script cannot wait for a key: with a device named, it plays the song
+   once through (a pattern once round) and then goes on to its next line. *)
+procedure PlayOut(OnePat:Integer);
+var Row,Rows:Integer;
+begin
+ SndStop;
+ if OnePat>=0 then PlayStart(0,0,OnePat,True) else PlayStart(0,0,-1,False);
+ SndStart; Row:=-1; Rows:=0;
+ while Playing and ((OnePat<0) or (Rows<=T_ROWS)) do begin
+  SndPoll;
+  if PlayRow<>Row then begin Row:=PlayRow; Inc(Rows) end
+ end;
+ StopPlay
+end;
+
 (* The sound is stopped while nothing polls it, and goes on afterwards. *)
 procedure Pause(Really:Boolean);
 begin
@@ -352,7 +367,7 @@ const Lines:array[1..24] of String[78]=(
  'or a command:',
  '   save NAME    load NAME    wav NAME    new    clear    quit',
  '   pattern N    order 0 0 1 2    copy N (this pattern to N)    bar N, bar all',
- '   play, play song, stop    rate 11025',
+ '   play, play song, stop    rate 11025    device auto, sb, adlib, speaker, none',
  '   melody e3 . e3 . e3 . . .     a note every 2 rows of channel 4',
  '   melody every 4 from 32 c3 d3 e3   sample 10 VOICE: a WAV file for melody',
  '   fx 4 0-15 486    a command on rows of a channel: 4 vibrato, 7 tremolo,',
@@ -450,8 +465,14 @@ begin
  end
  else if (W='clear') and (Rest='') then begin ClearPattern(CurPat); Say('pattern '+Num(CurPat,1)+' is empty') end
  else if (W='stop') and (Rest='') then begin StopPlay; Say('stopped') end
- else if (W='play') and ((Rest='') or (Lower(Rest)='pattern')) then begin StartPlay(CurPat); if HaveSound then Say('playing pattern '+Num(CurPat,1)) end
- else if (W='play') and (Lower(Rest)='song') then begin StartPlay(-1); if HaveSound then Say('playing the song') end
+ else if (W='play') and ((Rest='') or (Lower(Rest)='pattern')) then begin
+  if Scripted and HaveSound then begin PlayOut(CurPat); Say('played pattern '+Num(CurPat,1)+' on '+SndName) end
+  else begin StartPlay(CurPat); if HaveSound then Say('playing pattern '+Num(CurPat,1)) end
+ end
+ else if (W='play') and (Lower(Rest)='song') then begin
+  if Scripted and HaveSound then begin PlayOut(-1); Say('played the song on '+SndName) end
+  else begin StartPlay(-1); if HaveSound then Say('playing the song') end
+ end
  else if ((W='pattern') or (W='pat')) and IsNumber(Rest,V) then begin
   if (V<0) or (V>=T_MAXPAT) then Say('patterns are 0 to '+Num(T_MAXPAT-1,1))
   else begin CurPat:=V; Say('pattern '+Num(V,1)) end
@@ -470,6 +491,14 @@ begin
  end
  else if (W='rate') and IsNumber(Rest,V) and (V>=4000) and (V<=22050) then begin
   StopPlay; SndClose; MixRate:=V; HaveSound:=SndOpen; Say(SndName)
+ end
+ else if (W='device') and (Pos(' ',Rest)=0) and (Pos(','+Lower(Rest)+',',',auto,sb,adlib,speaker,none,')>0) then begin
+  (* which card plays; a script has no sound until it names one *)
+  StopPlay; SndClose;
+  if Lower(Rest)='auto' then SndWant:=SND_AUTO else if Lower(Rest)='sb' then SndWant:=SND_BLASTER
+  else if Lower(Rest)='adlib' then SndWant:=SND_ADLIB else if Lower(Rest)='speaker' then SndWant:=SND_SPEAKER
+  else SndWant:=SND_NONE;
+  HaveSound:=SndOpen; Say(SndName)
  end
  else if (W='order') and ((Rest='') or (Rest[1] in ['0'..'9'])) then begin
   N:=0; Line:=Rest;
