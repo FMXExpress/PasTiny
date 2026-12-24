@@ -298,6 +298,14 @@ def screens():
     tune = lambda t: t.split('> keys')[0]                  # the pattern as show lists it
     checks.append(('another take of an invented tune is another tune', len(out) == 4 and tune(out[1]) and tune(out[1]) != tune(out[2])))
     checks.append(('undo brings back the take before', len(out) == 4 and tune(out[3]) == tune(out[1])))
+    # the notes are shown going in: at the 150th the pattern is partly written, and the song ends up the same
+    for f in d.glob('*.BIN'): f.unlink()
+    shown = subprocess.run([str(exe)], input='shot 150 MID\nkeys f2 ' + keys('acid silent night') + ' enter snap:END\nsave W1\n', capture_output=True, text=True, cwd=d).stdout
+    plain = subprocess.run([str(exe)], input='acid silent night\nsave W2\n', capture_output=True, text=True, cwd=d).stdout
+    grid = lambda name: sum(1 for l in scr(name)[2:21] for cell in l[4:56].split(chr(0x2502)) if cell.strip() and not cell.strip().startswith('--- .. ...'))
+    checks.append(('the show is on the Pattern screen, part of the way', has('MID', 'kick         drums        bass         melody', 'writing', '(any key skips)') and grid('MID') > 0))
+    checks.append(('after it the Compose screen is back', has('END', 'What was made', 'a song: silent night as acid')))
+    checks.append(('the song is the same with the show and without', (d / 'W1.MOD').read_bytes() == (d / 'W2.MOD').read_bytes()))
     bad = 0
     for name, ok in checks:
         if not ok: bad += 1; print('screens: wrong:', name)

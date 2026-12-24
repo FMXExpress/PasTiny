@@ -67,6 +67,12 @@ var
  (* keys a script has pressed and that have not been read yet *)
  Queue:array[0..QMAX] of Integer; QHead,QTail:Integer;
  SnapName:array[0..NSNAP-1] of String[12]; SnapN:Integer;
+ (* watching the notes go in: the pattern before a line and after it, for a
+    request (0) and for a line of the arranger inside it (1) *)
+ Watch,Skip,SongMade:Boolean;
+ Shown,ShotAt:Longint; ShotName:String[12];   (* a script's picture of the show at its Nth note *)
+ Was,Now:array[0..1] of TPattern;
+const PACE=10;                         (* milliseconds a note, at least *)
 
 function Num(V:Longint; W:Integer):String;
 var S:String;
@@ -523,11 +529,41 @@ end;
 procedure Command(S:String); forward;
 
 (* A line of the arranger's script: shown in a script, and done. *)
+(* A line is carried out, and what it changed in the pattern is then shown
+   going in, note by note from the top, on the Pattern screen.  Any key
+   ends the show; the pattern is the same with it and without. *)
+procedure Watched(Line:String; Level:Integer);
+var P:PPattern; Pat,R,C,OldView,OldRow,OldChan:Integer; T:Longint; Said:String;
+begin
+ if not (Watch and Live) or Skip then begin Command(Line); Exit end;
+ Pat:=CurPat; P:=Song.Pat[Pat];
+ if P<>nil then Was[Level]:=P^ else FillChar(Was[Level],SizeOf(TPattern),0);
+ Command(Line);
+ P:=Song.Pat[Pat];
+ if (CurPat<>Pat) or (P=nil) or ((Level=0) and SongMade) then Exit;
+ Now[Level]:=P^; P^:=Was[Level];
+ OldView:=View; OldRow:=CurRow; OldChan:=CurChan; Said:=Answer;
+ View:=V_PATTERN; Answer:='writing   '+Copy(Line,1,50)+'   (any key skips)';
+ for R:=0 to T_ROWS-1 do for C:=0 to T_CHANS-1 do
+  if Longint(Now[Level][R,C])<>Longint(P^[R,C]) then begin
+   P^[R,C]:=Now[Level][R,C];
+   if not Skip then begin
+    CurRow:=R; CurChan:=C; T:=Ticks; Draw;
+    Inc(Shown); if Shown=ShotAt then SaveScreen(ShotName+'.BIN');
+    if not Scripted then begin
+     repeat until (Ticks-T>=PACE) or (Ticks<T) or KeyHit;
+     if KeyHit then begin Skip:=True; T:=GetKey end
+    end
+   end
+  end;
+ View:=OldView; CurRow:=OldRow; CurChan:=OldChan; Answer:=Said; Dirty:=True
+end;
+
 procedure ArrLine(Line:String); far;
 begin
  if Scripted then WriteLn('  ',Line);
  if Line[1]=';' then Exit;
- Answer:=''; Command(Line);
+ Answer:=''; Watched(Line,1);
  if Scripted and (Pos(' beat at ',Line)>0) and (Answer<>'') then WriteLn('  ',Answer)
 end;
 
@@ -566,7 +602,7 @@ begin
   if not Arrange(Request,F,ArrLine) then begin InArr:=False; Pause(False); Say(ArrWhy); Exit end
  end;
  InArr:=False; Pause(False);
- LastSong:=Request;
+ LastSong:=Request; SongMade:=True;
  CurPat:=1; CurRow:=0; Say('a song: '+ArrWhy)
 end;
 
@@ -648,6 +684,10 @@ begin
   PushKeys(Rest); Live:=True;
   while (QHead<>QTail) and not Quit do begin Draw; HandleKey(NextKey) end;
   Live:=False; Draw
+ end
+ else if (W='shot') and Scripted and IsNumber(Word1(Rest),V) and (Rest<>'') then begin
+  (* a picture of the screen when the Vth note from now is shown going in *)
+  Shown:=0; ShotAt:=V; ShotName:=Upper(Copy(Rest,1,8))
  end
  else if (W='undo') and (Rest='') then begin
   if not HaveUndo then Say('there is nothing to take back')
@@ -912,7 +952,7 @@ end;
 
 (* Does this line change the song?  What does is put by for undo first. *)
 function Changing(S:String):Boolean;
-const Quiet=',save,play,stop,help,quit,exit,styles,tunes,show,device,rate,pattern,pat,bar,row,use,wav,undo,screen,keys,';
+const Quiet=',shot,save,play,stop,help,quit,exit,styles,tunes,show,device,rate,pattern,pat,bar,row,use,wav,undo,screen,keys,';
 begin
  Changing:=Pos(','+Lower(Word1(S))+',',Quiet)=0
 end;
@@ -936,8 +976,8 @@ begin
  Line:=S; First:=Lower(Word1(Line));
  if Changes then PutBy(S);
  if S<>LastSong then ArrTake:=0;
- Answer:=''; Declined:=False;
- Command(S);
+ Answer:=''; Declined:=False; Skip:=False; SongMade:=False;
+ if Changes then Watched(S,0) else Command(S);
  if Changes and not Declined and (First<>'load') and (First<>'new') then Modified:=True;
  Got:=Answer;
  (* the mood expert's own line is not for the list *)
@@ -989,11 +1029,11 @@ end;
 
 const
  C_NEW=1; C_OPEN=2; C_SAVE=3; C_SAVEAS=4; C_WAV=5; C_QUIT=6;
- C_COMPOSE=10; C_PLAYSONG=11; C_STOP=12; C_TAKE=13; C_UNDO=14; C_TITLE=15; C_IDEAS=16;
+ C_COMPOSE=10; C_PLAYSONG=11; C_STOP=12; C_TAKE=13; C_UNDO=14; C_TITLE=15; C_IDEAS=16; C_WATCH=17;
  C_EDIT=20; C_PLAYPAT=21; C_ASKBEAT=22; C_CLEAR=23; C_COPY=24; C_NEXTPAT=25; C_PREVPAT=26;
  C_DEVICE=30; C_RATE=31;
  C_HELP=40; C_CMD=41; C_ABOUT=42;
- NITEM=31;
+ NITEM=32;
 type TMenuItem=record Menu:Byte; Text:String[24]; Key:String[7]; Id:Byte end;
 const Items:array[1..NITEM] of TMenuItem=(
  (Menu:1; Text:'New song';            Key:'Ctrl-N'; Id:C_NEW),
@@ -1013,6 +1053,7 @@ const Items:array[1..NITEM] of TMenuItem=(
  (Menu:2; Text:'Stop';                Key:'F8';     Id:C_STOP),
  (Menu:2; Text:'-';                   Key:'';       Id:0),
  (Menu:2; Text:'Title...';            Key:'';       Id:C_TITLE),
+ (Menu:2; Text:'Watch it write: on/off'; Key:'';     Id:C_WATCH),
  (Menu:3; Text:'Show the notes';      Key:'F3';     Id:C_EDIT),
  (Menu:3; Text:'Play this pattern';   Key:'F6';     Id:C_PLAYPAT),
  (Menu:3; Text:'Ask for a beat...';   Key:'';       Id:C_ASKBEAT),
@@ -1110,6 +1151,10 @@ begin
    if InputBox('Title','The title of the song',S,20) and (S<>'') then begin Command('title '+S); Modified:=True end
   end;
   C_IDEAS: Ideas;
+  C_WATCH: begin
+   Watch:=not Watch;
+   if Watch then Say('the notes are shown going in; any key skips') else Say('songs are written without the show')
+  end;
   C_ASKBEAT: begin
    S:='';
    if InputBox('Ask for a beat','What should the drums and the bass of this pattern do?',S,72) then Submit(S)
@@ -1261,7 +1306,7 @@ begin
  FromBar:=0; ToBar:=3; Input:=''; FileName:='SONG.MOD'; Prompting:=False; Quit:=False; Dirty:=True;
  Scripted:=not Interactive; Kept:=''; KeptLine:='';
  Modified:=False; Live:=False; InArr:=False; Declined:=False; HaveUndo:=False; LastSong:=''; SameAgain:=False;
- HistN:=0; QHead:=0; QTail:=0; SnapN:=0; ArrTake:=0; ViewKey:=NextKey; ViewBack:=Draw;
+ HistN:=0; QHead:=0; QTail:=0; SnapN:=0; ArrTake:=0; Watch:=True; Shown:=0; ShotAt:=0; Skip:=False; SongMade:=False; ViewKey:=NextKey; ViewBack:=Draw;
  if Scripted then View:=V_PATTERN else View:=V_COMPOSE;
  if not LoadBank(HomeDir+'BEATS.TXT') and not LoadBank('BEATS.TXT') then begin
   Fatal('BEATS.TXT, the beat bank, is missing or has a line that is not a pattern.')

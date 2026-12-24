@@ -58,6 +58,10 @@ The menus open boxes in place of typed commands: a list of the `.MOD` files of t
 
 ![Opening a module from the list of files](docs/open.png)
 
+While a song or a beat is written the Pattern screen comes up and each note is shown going in, from the top of the pattern down, at 10 ms a note or as fast as the screen can be drawn. A song has 700 to 1,000 notes. Any key skips to the end; Song, *Watch it write* turns it off. The song is the same either way.
+
+![A bass line going in, part of the way down the pattern](docs/writing.png)
+
 Every typed command still works, in the Compose box or after Enter on the Pattern screen, and a script is still a file of those lines.
 
 ## How a sentence becomes a beat
@@ -232,15 +236,16 @@ Run `python3 tests/test_beat.py` for the first five rows, and add `--model` for 
 | PC speaker, recorded, against what it was sent | of 2,964 ticks holding a note of 110 to 1000 Hz, 2,851 measured at that pitch |
 | AdLib, recorded, against what it was sent | of 2,159 held melody notes, the note is the strongest pitch near it in 1,636 (1,578 in the Sound Blaster recording, by the same measure) |
 | AdLib against Sound Blaster, where the energy lies | below 100 Hz 16% against 17%, 100 to 300 Hz 45% against 50%, 300 to 2000 Hz 31% against 27%, above 2000 Hz 8% against 6% |
-| The screens, menus and boxes, keys pressed by a script (`keys` lines, `tests/test_beat.py`) | 30 checks of what stands on the screen and what it did to the song and the files, no failures |
+| The screens, menus and boxes, keys pressed by a script (`keys` lines, `tests/test_beat.py`) | 33 checks of what stands on the screen and what it did to the song and the files, no failures |
 | The same key script on `TRACKER.EXE` under DOSBox-X, 386, no coprocessor | 12 screens, the saved `.MOD`, the `.WAV` and the printed output byte-identical to the Linux build's |
-| Interactive screen under DOSBox-X, keys typed by the emulator | File menu, Open, a file chosen from the list, F5, F3, a typed command, F8, F2, `quit`: every key taken, 27 s of Sound Blaster sound while the Pattern screen followed the song to pattern 3 |
+| Interactive screen under DOSBox-X, keys typed by the emulator | File menu, Open, a file chosen from the list, F5, F3, a typed command, F8, F2, `quit`: every key taken, 27 s of Sound Blaster sound while the Pattern screen followed the song to pattern 3. With the notes shown going in: a song asked for, written and the program left, on the final build |
 | Windows build | every unit compiles with Free Pascal's Win16 compiler; not linked, not run |
 
 Not checked:
 
 - The repository's owner listened to the WAV renders of the demos and found they sounded good. That is one listener, on the renders: the rebuilt `INVENT` demo (it changed when the mood expert arrived) has not been heard, and nothing has been heard through the Windows code. The owner also listened to the first AdLib and speaker recordings and found the Sound Blaster the better of the two cards: its acid line had a rich bass and the AdLib's was flat. The AdLib's bass and acid instruments were made again for that, and balanced against the Sound Blaster recording by measurement; the AdLib recording above is the new one and has not been listened to.
 - The three devices have played only in DOSBox-X. The recordings run 0.4 to 0.5% long for all three alike, which is put down to the recording and not measured further.
+- How the notes going in look at speed has not been seen by anyone: a script took one picture part of the way, and the emulator run only shows that the show ends and leaves the right song. How long it takes on a real 386 is not measured.
 - The emulator's key typing failed on some runs against a ten-line test program too, so the interactive screen has one good run of the new screens to its name; no person has used them yet. The Alt keys and Ctrl-S, Ctrl-Z, Ctrl-O, Ctrl-N have only been pressed by the script, which hands the program their codes, not by a keyboard.
 - `no hats` on its own is read as `H/4`, hats every 4 steps; `house beat with no hats` is read rightly. That is the network, and it was so before these screens.
 - The Windows `waveOut` code has not run, and the project has not been compiled with Delphi 1 itself. `tests/fpcwin/MMSYSTEM.PAS` is a stand-in written from memory for the Free Pascal check.
