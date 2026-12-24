@@ -2,11 +2,13 @@
 
 A four-channel MOD tracker where you type what the drums and the bass should do, and a small network writes the beat. It builds for DOS on a 386 with Free Pascal, and the same source is a Delphi 1 project for Windows 3.1.
 
-![The tracker with a pattern of the acid Silent Night](docs/tracker.png)
+![The Compose screen: three requests and what was made of each](docs/compose.png)
 
 **[Download PASTRK.ZIP](dist/PASTRK.ZIP)** for DOS: the program, both networks, the eleven demo songs as `.MOD` files with the scripts that made them, and `CWSDPMI.EXE`. It needs a 386 and no coprocessor. It also plays any four-channel `.MOD`: `load NAME`, then `play song`.
 
-The picture is the tracker's own 80 x 25 screen, written out by the `screen` command of a script on the Linux build and drawn with a modern font; on a VGA card the letters are the card's.
+The pictures on this page are the tracker's own 80 x 25 screen, written out by a script on the Linux build and drawn with a modern font; on a VGA card the letters are the card's.
+
+The program opens on **Compose**: a box to say what you want, and under it each request with what was made of it, in words. F5 plays the song, F7 writes another take of it, Ctrl-Z takes the last request back, Ctrl-S saves. F10 opens the menus, which hold everything else. F3 shows the notes.
 
 ```
 > make a fast techno beat with no hats and a fill
@@ -21,7 +23,7 @@ The second line of each pair is what the network wrote. The tracker compiles it,
 
 ## What to type first
 
-Press Enter and type one of these. None needs anything else from this page.
+Type one of these in the box and press Enter. None needs anything else from this page.
 
 | Type | You get |
 |---|---|
@@ -33,7 +35,30 @@ Press Enter and type one of these. None needs anything else from this page.
 | `play me something dark and acid` | a whole song with an invented tune |
 | `styles`, `tunes` | the names that can be asked for |
 
-Then `play song` to hear it and `save NAME` to keep it. A sentence the tracker cannot read is refused with these examples in the answer.
+Then F5 to hear it and Ctrl-S to keep it. F4 lists the styles, the tunes and the moods, and puts the one you choose into the box. A sentence the tracker cannot read is refused with these examples in the answer.
+
+## The screens
+
+![The Song menu open over the Compose screen](docs/menu.png)
+
+| Key | Does |
+|---|---|
+| F2 | Compose: the box, and the list of what was asked and made |
+| F3 | Pattern: the notes of the pattern, to read or to edit |
+| F4 | Ideas: choose a style, a tune or a mood from a list |
+| F5, F6, F8 | play the song, play the pattern, stop |
+| F7 | another take: a different invented tune for the same words |
+| Ctrl-Z | undo the last request (one step; the song before it is kept in `UNDO.MOD`) |
+| Ctrl-S, Ctrl-O, Ctrl-N | save, open, new song |
+| F10, or Alt and the first letter | the menus: File, Song, Pattern, Sound, Help |
+| F1 | help |
+| Alt-X | quit |
+
+The menus open boxes in place of typed commands: a list of the `.MOD` files of the folder to open one, a line for the name to save under, a list of the sound devices. A star before the file name in the top line means the song has changes that are not saved. Writing a new song over the one in memory, opening another, and quitting with changes all ask first.
+
+![Opening a module from the list of files](docs/open.png)
+
+Every typed command still works, in the Compose box or after Enter on the Pattern screen, and a script is still a file of those lines.
 
 ## How a sentence becomes a beat
 
@@ -62,9 +87,11 @@ You can also type a line of the beat language directly, and the network is not a
 
 ## The tracker
 
+![The Pattern screen with a pattern of an invented acid tune](docs/tracker.png)
+
 Channels 1 to 3 are the kick, the other drums, and the bass; channel 4 is free for a tune. A pattern is 64 rows, four bars. The nine samples (kick, snare, clap, two hats, bass, lead, two acid sounds) are computed at start, so there are no sample files. Songs are saved as standard `M.K.` modules and can be written out as WAV.
 
-Commands on the typing line (Enter opens it): `save`, `load`, `wav`, `new`, `clear`, `play`, `play song`, `stop`, `pattern N`, `order 0 0 1 2`, `copy N`, `bar N`, `bar all`, `rate N`, `title`, `show`, `row N`, `screen NAME`, `sample N NAME`, `use N`, `fx CH ROW CMD`, `styles`, `tunes`, `help`, `quit`, and two for notes:
+Commands, typed in the Compose box or on the Pattern screen's line (Enter opens it): `save`, `load`, `wav`, `new`, `clear`, `play`, `play song`, `stop`, `pattern N`, `order 0 0 1 2`, `copy N`, `bar N`, `bar all`, `rate N`, `title`, `show`, `row N`, `screen NAME`, `sample N NAME`, `use N`, `fx CH ROW CMD`, `styles`, `tunes`, `undo`, `help`, `quit`, and two for notes:
 
 ```
 melody e3 . e3 . e3 . . .          a note every 2 rows of channel 4
@@ -205,14 +232,17 @@ Run `python3 tests/test_beat.py` for the first five rows, and add `--model` for 
 | PC speaker, recorded, against what it was sent | of 2,964 ticks holding a note of 110 to 1000 Hz, 2,851 measured at that pitch |
 | AdLib, recorded, against what it was sent | of 2,159 held melody notes, the note is the strongest pitch near it in 1,636 (1,578 in the Sound Blaster recording, by the same measure) |
 | AdLib against Sound Blaster, where the energy lies | below 100 Hz 16% against 17%, 100 to 300 Hz 45% against 50%, 300 to 2000 Hz 31% against 27%, above 2000 Hz 8% against 6% |
-| Interactive screen under DOSBox-X, keys typed by the emulator | load, `device adlib`, F5, F8, F10: every key taken, 15 s of sound while the screen followed the song |
+| The screens, menus and boxes, keys pressed by a script (`keys` lines, `tests/test_beat.py`) | 30 checks of what stands on the screen and what it did to the song and the files, no failures |
+| The same key script on `TRACKER.EXE` under DOSBox-X, 386, no coprocessor | 12 screens, the saved `.MOD`, the `.WAV` and the printed output byte-identical to the Linux build's |
+| Interactive screen under DOSBox-X, keys typed by the emulator | File menu, Open, a file chosen from the list, F5, F3, a typed command, F8, F2, `quit`: every key taken, 27 s of Sound Blaster sound while the Pattern screen followed the song to pattern 3 |
 | Windows build | every unit compiles with Free Pascal's Win16 compiler; not linked, not run |
 
 Not checked:
 
 - The repository's owner listened to the WAV renders of the demos and found they sounded good. That is one listener, on the renders: the rebuilt `INVENT` demo (it changed when the mood expert arrived) has not been heard, and nothing has been heard through the Windows code. The owner also listened to the first AdLib and speaker recordings and found the Sound Blaster the better of the two cards: its acid line had a rich bass and the AdLib's was flat. The AdLib's bass and acid instruments were made again for that, and balanced against the Sound Blaster recording by measurement; the AdLib recording above is the new one and has not been listened to.
 - The three devices have played only in DOSBox-X. The recordings run 0.4 to 0.5% long for all three alike, which is put down to the recording and not measured further.
-- The emulator's key typing failed on some runs against a ten-line test program too, so the interactive screen has one good run to its name.
+- The emulator's key typing failed on some runs against a ten-line test program too, so the interactive screen has one good run of the new screens to its name; no person has used them yet. The Alt keys and Ctrl-S, Ctrl-Z, Ctrl-O, Ctrl-N have only been pressed by the script, which hands the program their codes, not by a keyboard.
+- `no hats` on its own is read as `H/4`, hats every 4 steps; `house beat with no hats` is read rightly. That is the network, and it was so before these screens.
 - The Windows `waveOut` code has not run, and the project has not been compiled with Delphi 1 itself. `tests/fpcwin/MMSYSTEM.PAS` is a stand-in written from memory for the Free Pascal check.
 - Nothing has run on real hardware.
 

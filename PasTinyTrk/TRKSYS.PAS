@@ -25,6 +25,10 @@ const
  K_F8=256+66; K_F9=256+67; K_F10=256+68; K_ALTX=256+45;
  K_UP=256+72; K_DOWN=256+80; K_LEFT=256+75; K_RIGHT=256+77; K_HOME=256+71; K_END=256+79;
  K_PGUP=256+73; K_PGDN=256+81; K_INS=256+82; K_DEL=256+83;
+ K_CTRLS=19; K_CTRLZ=26; K_CTRLO=15; K_CTRLN=14;
+ K_ALTF=256+33; K_ALTS=256+31; K_ALTP=256+25; K_ALTO=256+24; K_ALTH=256+35;
+ SYS_MAXFILES=48;
+type TFileNames=array[0..SYS_MAXFILES-1] of String[12];
 procedure SysOpen;
 procedure SysClose;
 (* Text at column X (1..80) of line Y (1..25) in colour Attr; what does not fit is cut. *)
@@ -42,6 +46,10 @@ function Interactive:Boolean;
 function Closing:Boolean;
 (* The folder of the program, with its last backslash, or '' *)
 function HomeDir:String;
+(* The colour of W cells from column X of line Y, their letters left as they are: a shadow. *)
+procedure PutAttr(X,Y,W:Integer; Attr:Byte);
+(* The files of the current folder that end in Ext ('.MOD'), in the order the system gives; how many. *)
+function ListFiles(Ext:String; var Names:TFileNames):Integer;
 (* The screen as 4000 bytes, a character and its colour for each cell, for pictures. *)
 procedure SaveScreen(FileName:String);
 (* Say why the program cannot go on, and end it. *)
@@ -49,9 +57,9 @@ procedure Fatal(Msg:String);
 
 implementation
 {$IFDEF TRKWIN}
-uses TNYWIN;
+uses SysUtils,TNYWIN;
 {$ELSE}
-uses {$IFDEF TRKDOS}Dos,{$ENDIF}TNYSYS;
+uses Dos,TNYSYS;
 {$ENDIF}
 var CursorOn:Boolean;
 
@@ -64,6 +72,49 @@ begin
   if (X+I-1>=1) and (X+I-1<=80) then
    {$IFDEF TRKWIN}Cells[P]{$ELSE}Screen[P]{$ENDIF}:=Ord(S[I]) or (Word(Attr) shl 8)
  end
+end;
+
+procedure PutAttr(X,Y,W:Integer; Attr:Byte);
+var I,P:Integer;
+begin
+ if (Y<1) or (Y>25) then Exit;
+ for I:=0 to W-1 do if (X+I>=1) and (X+I<=80) then begin
+  P:=(Y-1)*80+X+I-1;
+  {$IFDEF TRKWIN}Cells[P]:=(Cells[P] and 255) or (Word(Attr) shl 8);
+  {$ELSE}Screen[P]:=(Screen[P] and 255) or (Word(Attr) shl 8);{$ENDIF}
+ end
+end;
+
+function ListFiles(Ext:String; var Names:TFileNames):Integer;
+var N,I,Pass:Integer; S:String;
+ {$IFDEF TRKWIN}R:TSearchRec; E:Integer;{$ELSE}R:SearchRec;{$ENDIF}
+ procedure Take(Name:String);
+ var I:Integer; Seen:Boolean;
+ begin
+  if (N>=SYS_MAXFILES) or (Length(Name)>12) then Exit;
+  for I:=1 to Length(Name) do Name[I]:=UpCase(Name[I]);
+  Seen:=False;
+  for I:=0 to N-1 do if Names[I]=Name then Seen:=True;
+  if not Seen then begin Names[N]:=Name; Inc(N) end
+ end;
+begin
+ N:=0;
+ (* a system that tells capitals from small letters is asked both ways *)
+ for Pass:=1 to 2 do begin
+  S:=Ext;
+  for I:=1 to Length(S) do if Pass=1 then S[I]:=UpCase(S[I])
+   else if (S[I]>='A') and (S[I]<='Z') then S[I]:=Chr(Ord(S[I])+32);
+  {$IFDEF TRKWIN}
+  E:=FindFirst('*'+S,faArchive+faReadOnly,R);
+  while E=0 do begin Take(R.Name); E:=FindNext(R) end;
+  FindClose(R);
+  {$ELSE}
+  FindFirst('*'+S,Archive+ReadOnly,R);
+  while DosError=0 do begin Take(R.Name); FindNext(R) end;
+  {$IFDEF FPC}FindClose(R);{$ENDIF}
+  {$ENDIF}
+ end;
+ ListFiles:=N
 end;
 
 procedure PutPad(X,Y,W:Integer; S:String; Attr:Byte);

@@ -40,6 +40,8 @@ procedure NewSong;
 (* The pattern, allocated and emptied if it was not there.  nil: no memory. *)
 function Pattern(N:Integer):PPattern;
 procedure ClearPattern(N:Integer);
+(* The highest pattern the song needs in its file. *)
+function TopPattern:Integer;
 (* Give sample N room for Len bytes of silence.  False: no memory or too long. *)
 function AllocSample(N:Integer; Len:Word):Boolean;
 procedure FreeSample(N:Integer);

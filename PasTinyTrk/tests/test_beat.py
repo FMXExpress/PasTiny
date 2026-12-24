@@ -234,6 +234,77 @@ def devices():
     return bad
 
 
+def screens():
+    """The screens, the menus and the boxes, with a script pressing the keys: what stands on the
+    80 x 25 screen after each, and what it did to the song and to the files."""
+    import shutil
+    exe = build('TRACKER.PAS')
+    d = tmp / 'ui'; d.mkdir(exist_ok=True)
+    for f in ('BEATS.TXT', 'TUNES.TXT'): shutil.copy(root / f, d / f)
+    for f in ('JOY.MOD', 'HAPPY.MOD'): shutil.copy(root / 'songs' / f, d / f)
+    keys = lambda text: ' '.join('space' if c == ' ' else c for c in text)
+    lines = ['keys f2 snap:HOME ' + keys('acid silent night') + ' enter snap:SONG',
+             'show',
+             'keys ' + keys('=TECHNO:T140:-H:!FILL') + ' enter snap:DRUMS',
+             'keys ' + keys('new silent night song') + ' enter snap:ASK esc snap:KEPT',
+             'keys f7 snap:TAKE ctrl-z snap:BACK',
+             'keys f10 snap:FILE right snap:MSONG right right snap:MSOUND enter snap:DEV down down down down enter',
+             'keys ctrl-o snap:UNSAVED enter snap:PICK enter snap:OPENED ctrl-z snap:REOPEN',
+             'keys f10 down down down enter snap:SAVEAS ' + keys('mine') + ' enter snap:SAVED',
+             'keys f3 snap:GRID c tab tab snap:NOTE alt-x snap:QUIT c snap:STAYED',
+             'keys f4 down enter snap:TUNES down enter snap:IDEA f1 snap:HELP esc',
+             'keys alt-x q']
+    out = subprocess.run([str(exe)], input='\n'.join(lines) + '\n', capture_output=True, text=True, cwd=d).stdout
+    def scr(name):
+        f = d / (name + '.BIN')
+        if not f.exists(): return [''] * 25
+        b = f.read_bytes()
+        return [bytes(b[y * 160:(y + 1) * 160:2]).decode('cp437').rstrip() for y in range(25)]
+    has = lambda name, *texts: all(any(t in l for l in scr(name)) for t in texts)
+    top = lambda name: scr(name)[0]
+    checks = [
+        ('the first screen asks for a song', has('HOME', 'Describe a song', 'Nothing yet', 'no song yet') and top('HOME').endswith('SONG.MOD') and '*' not in top('HOME')),
+        ('a sentence makes a song, told in words', has('SONG', '> acid silent night', 'a song: silent night as acid at 122 bpm', '8 patterns, 15 in the order   122 bpm') and '* SONG.MOD' in top('SONG')),
+        ('the song is in memory', '  order 0 1 2 3 4 5 6 7 1 2 3 4 5 6 0\n' in out),
+        ('a beat line is told in words', has('DRUMS', 'techno pattern, 140 bpm, no hats, a fill in the last bar', '  =TECHNO:T140:-H:!FILL')),
+        ('a new song is asked about first', has('ASK', 'A new song', 'Write it', 'Cancel')),
+        ('Esc keeps the old song', has('KEPT', 'the song is as it was', 'silent night acid')),
+        ('another take of a tune it knows is that tune', has('TAKE', 'a song: silent night as acid at 122 bpm')),
+        ('undo says what it took back', has('BACK', 'taken back: acid silent night')),
+        ('the File menu', has('FILE', 'New song', 'Open...', 'Save as...', 'Write a WAV file...', 'Alt-X')),
+        ('the Song menu', has('MSONG', 'Describe a song', 'Another take', 'Undo the last request', 'Ctrl-Z', 'Title...')),
+        ('the Sound menu', has('MSOUND', 'Device...', 'Mixing rate...')),
+        ('the devices to choose from', has('DEV', 'Sound device', 'Sound Blaster', 'AdLib', 'PC speaker', 'No sound')),
+        ('the device chosen is set', 'no sound' in out or has('UNSAVED', 'no sound')),
+        ('opening over changes is asked about', has('UNSAVED', 'changes that are not saved', 'Open another')),
+        ('the files of the folder, by name, without the undo file', has('PICK', 'Open a module', '(type a name)', 'HAPPY.MOD', 'JOY.MOD') and not has('PICK', 'UNDO.MOD')),
+        ('the file chosen is loaded', has('OPENED', 'loaded HAPPY.MOD') and top('OPENED').endswith(' HAPPY.MOD') and '*' not in top('OPENED')),
+        ('undo brings back the song and its name', has('REOPEN', 'taken back: open HAPPY.MOD') and top('REOPEN').endswith('* SONG.MOD')),
+        ('save as offers the name', has('SAVEAS', 'Save as', 'File name (.MOD is added)', 'SONG')),
+        ('saved under the new name, no star', has('SAVED', 'saved MINE.MOD') and top('SAVED').endswith(' MINE.MOD') and '*' not in top('SAVED') and (d / 'MINE.MOD').stat().st_size > 20000),
+        ('F3 shows the notes', has('GRID', 'kick         drums        bass         melody', 'Pattern 01', '01 kick')),
+        ('a note typed marks the song changed', top('NOTE').endswith('* MINE.MOD')),
+        ('quitting with changes is asked about', has('QUIT', 'Quit', 'Save and quit', 'Cancel')),
+        ('Cancel stays', has('STAYED', 'Pattern 01') and not has('STAYED', 'Save and quit')),
+        ('the tunes it knows', has('TUNES', 'Tunes', 'silent night', 'jingle bells')),
+        ('the tune chosen goes into the box', has('IDEA', 'added to the box') and scr('IDEA')[3].startswith(chr(0x2502) + ' > ') and len(scr('IDEA')[3].strip(chr(0x2502) + ' >')) > 3),
+        ('help', has('HELP', 'F2 Compose', 'F3 Pattern', 'Ctrl-Z takes back', 'Press a key.')),
+        ('nothing runs off the screen', all(len(scr(n)[y]) <= 80 and (y not in (2, 8, 9, 19) or scr(n)[y][79:] in ('\u2510', '\u2518')) for n in ('HOME', 'SONG', 'DRUMS') for y in range(25))),
+        ('quit without saving ends the script', out.rstrip().endswith('> keys alt-x q')),
+    ]
+    # a tune it invents: another take is another tune, and undo is the one before
+    out = subprocess.run([str(exe)], input='keys f2 ' + keys('sad tune') + ' enter\nshow\nkeys f7\nshow\nkeys ctrl-z\nshow\n',
+                         capture_output=True, text=True, cwd=d).stdout.split('> show\n')
+    tune = lambda t: t.split('> keys')[0]                  # the pattern as show lists it
+    checks.append(('another take of an invented tune is another tune', len(out) == 4 and tune(out[1]) and tune(out[1]) != tune(out[2])))
+    checks.append(('undo brings back the take before', len(out) == 4 and tune(out[3]) == tune(out[1])))
+    bad = 0
+    for name, ok in checks:
+        if not ok: bad += 1; print('screens: wrong:', name)
+    print(f'screens: {len(checks)} checks of the screens, menus and boxes under scripted keys, {bad} failures')
+    return bad
+
+
 def script():
     """The tracker run from a script, without the expert: commands, lines, melody, files."""
     import shutil
@@ -317,7 +388,7 @@ the beat expert BEAT.BIN is not there; type a line such as =HOUSE:T120
 
 
 if __name__ == '__main__':
-    bad = language() + tracker() + script() + arranger() + effects() + devices()
+    bad = language() + tracker() + script() + arranger() + effects() + devices() + screens()
     if '--model' in sys.argv:
         model('--show' in sys.argv)
     sys.exit(1 if bad else 0)
