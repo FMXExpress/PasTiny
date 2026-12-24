@@ -1,21 +1,29 @@
 unit TRKUI;
-(* PasTinyTrk: the tracker itself.  One 80 x 25 screen:
+(* PasTinyTrk: the tracker itself.  One 80 x 25 screen with a menu bar,
+   and two views of the song under it:
 
-     the pattern on the left, 64 rows of four channels
-     the song on the right: pattern, order, tempo, samples, sound, expert
-     a line to type on, a line that answers, a line of keys
+     Compose   a box to say what is wanted ("happy acid tune", "no hats"),
+               and under it what was asked and what was made of it
+     Pattern   the 64 rows of four channels, and the song beside them
 
-   What is typed on the line is a command (save, load, play, pattern 2,
-   order 0 0 1, bar 3, melody e3 . g3 ...), a line of the beat language
-   (=HOUSE:T128:-H), or anything else, which goes to the beat expert:
+   Everything a typed command can do is in the menus (F10), which open
+   boxes to choose a file, a device or a name.  A request can be taken
+   back (Ctrl-Z): the song is put by as UNDO.MOD before each one.  A
+   song that would replace the one in memory, and leaving with changes
+   not saved, are asked about first.
+
+   What is typed is a command (save, load, play, pattern 2, order 0 0 1,
+   bar 3, melody e3 . g3 ...), a line of the beat language
+   (=HOUSE:T128:-H), or anything else, which is a wish for a song or goes
+   to the beat expert:
 
        fast techno beat with no hats and a fill  ->  =TECHNO:T160:-H:!FILL
 
-   and the line it writes is laid into the pattern on the screen.
-
    Without a screen (input from a file) the same lines are read as a
    script and what the answer line would say is printed, which is how the
-   tracker is tested and how a song can be built from a text file.
+   tracker is tested and how a song can be built from a text file.  A
+   script presses keys with a line of "keys": that is how the screens,
+   the menus and the boxes are tested.
 
    Dialect: Turbo Pascal 7, Delphi 1 and Free Pascal in TP mode. *)
 {$IFDEF FPC}{$MODE TP}{$ENDIF}
@@ -24,7 +32,7 @@ interface
 procedure Run;
 
 implementation
-uses TRKSYS,TRKSONG,TRKKIT,TRKMIX,TRKSND,TRKASK,BEATLANG,TRKARR;
+uses TRKSYS,TRKVIEW,TRKSONG,TRKKIT,TRKMIX,TRKSND,TRKASK,BEATLANG,TRKARR;
 
 const
  GRIDTOP=3; GRIDROWS=19; PANEL=58; MAXINPUT=250;
@@ -41,6 +49,30 @@ var
  Kept,KeptLine:String;                          (* in a script: the answer before this one *)
  Prompting,Quit,HaveSound,Scripted,Dirty:Boolean;
  SeenRow,SeenPat:Integer;
+
+const
+ V_COMPOSE=0; V_PATTERN=1;
+ NHIST=3; QMAX=255; NSNAP=16; K_SNAP=2000;
+ UNDOFILE='UNDO.MOD';
+var
+ View:Integer;
+ Modified:Boolean;                     (* the song is not as it was saved *)
+ Live:Boolean;                         (* keys are being answered: boxes may ask, requests are put by for undo *)
+ InArr:Boolean;                        (* the arranger is writing: its lines ask nothing *)
+ Declined:Boolean;                     (* a box was answered with no *)
+ HaveUndo,UndoMod:Boolean; UndoPat:Integer; UndoWhat:String[60]; UndoName:String;
+ LastSong:String;                      (* the last wish for a song, for another take *)
+ SameAgain:Boolean;                    (* another take is being written: do not ask again *)
+ HistAsk:array[0..NHIST-1] of String[76]; HistGot:array[0..NHIST-1] of String[150]; HistN:Integer;
+ (* keys a script has pressed and that have not been read yet *)
+ Queue:array[0..QMAX] of Integer; QHead,QTail:Integer;
+ SnapName:array[0..NSNAP-1] of String[12]; SnapN:Integer;
+ (* watching the notes go in: the pattern before a line and after it, for a
+    request (0) and for a line of the arranger inside it (1) *)
+ Watch,Skip,SongMade:Boolean;
+ Shown,ShotAt:Longint; ShotName:String[12];   (* a script's picture of the show at its Nth note *)
+ Was,Now:array[0..1] of TPattern;
+const PACE=10;                         (* milliseconds a note, at least *)
 
 function Num(V:Longint; W:Integer):String;
 var S:String;
@@ -95,11 +127,97 @@ begin
   PatternTempo:=Song.Pat[N]^[0,0].Param
 end;
 
-procedure Draw;
+const
+ NMENU=5;
+ MenuName:array[1..NMENU] of String[8]=('File','Song','Pattern','Sound','Help');
+ MenuX:array[1..NMENU] of Integer=(2,8,14,23,30);
+
+(* The top line: the menus, and to the right the song's title and file; a * for changes not saved. *)
+procedure MenuBar(Open:Integer);
+var M:Integer; S:String;
+begin
+ PutPad(1,1,80,'',A_BOX);
+ for M:=1 to NMENU do
+  if M=Open then PutAt(MenuX[M],1,' '+MenuName[M]+' ',A_SEL)
+  else begin PutAt(MenuX[M],1,' '+MenuName[M]+' ',A_BOX); PutAt(MenuX[M]+1,1,MenuName[M][1],A_BOXKEY) end;
+ S:=FileName; if Modified then S:='* '+S;
+ if Song.Title<>'' then S:=Song.Title+'   '+S;
+ PutAt(80-Length(S),1,S,A_BOX)
+end;
+
+(* The first tempo the song sets, or 0. *)
+function SongTempo:Integer;
+var I:Integer;
+begin
+ SongTempo:=0;
+ for I:=0 to Song.Len-1 do if PatternTempo(Song.Order[I])<>0 then begin SongTempo:=PatternTempo(Song.Order[I]); Exit end
+end;
+
+function SongEmpty:Boolean;
+var I:Integer;
+begin
+ SongEmpty:=False;
+ for I:=0 to T_MAXPAT-1 do if Song.Pat[I]<>nil then Exit;
+ SongEmpty:=True
+end;
+
+(* A key and what it does, as a button; the column after it. *)
+function Button(X,Y:Integer; Key,What:String):Integer;
+begin
+ PutAt(X,Y,' '+Key+' ',A_BOX); PutAt(X+Length(Key)+3,Y,What,A_TEXT);
+ Button:=X+Length(Key)+Length(What)+6
+end;
+
+procedure DrawCompose;
+var I,N,X,Y:Integer; S:String;
+begin
+ for I:=2 to 23 do PutPad(1,I,80,'',A_TEXT);
+ Frame(1,3,80,7,'Describe a song, or a change to it',A_HEAD);
+ if Length(Input)>72 then S:=Copy(Input,Length(Input)-71,72) else S:=Input;
+ PutAt(3,4,'> '+S,A_BEAT);
+ PutAt(3,6,'Try',A_DIM); PutAt(9,6,'acid christmas song      sad slow tune      techno silent night',A_TEXT);
+ PutAt(9,7,'house beat at 128 bpm      kick every 4 and snare on beats 2 and 4',A_TEXT);
+ PutAt(3,8,'F4',A_HEAD); PutAt(9,8,'lists the styles, tunes and moods it knows',A_DIM);
+ Frame(1,10,80,11,'What was made',A_HEAD);
+ if HistN=0 then begin
+  PutAt(3,12,'Nothing yet.  Type what you want in the box above and press Enter.',A_TEXT);
+  PutAt(3,14,'A sentence about a song writes a whole song: drums, bass, chords and a tune.',A_DIM);
+  PutAt(3,15,'A sentence about the drums or the bass changes the pattern you are in.',A_DIM);
+  PutAt(3,17,'F5 plays it.  Ctrl-Z takes the last request back.  F3 shows the notes.',A_DIM)
+ end else begin
+  N:=HistN; if N>NHIST then N:=NHIST;
+  for I:=0 to N-1 do begin
+   Y:=11+I*3;
+   PutAt(3,Y,'> '+HistAsk[(HistN-N+I) mod NHIST],A_BEAT);
+   (* the answer on two lines, broken at a space *)
+   S:=HistGot[(HistN-N+I) mod NHIST];
+   if Length(S)>73 then begin
+    X:=73; while (X>40) and (S[X]<>' ') do Dec(X);
+    PutAt(5,Y+1,Copy(S,1,X),A_ANSWER); PutAt(5,Y+2,Copy(S,X+1,73),A_ANSWER)
+   end else PutAt(5,Y+1,S,A_ANSWER)
+  end
+ end;
+ (* the song as it stands *)
+ if SongEmpty then S:='no song yet'
+ else begin
+  S:=Song.Title; if S='' then S:='untitled';
+  S:=S+'   '+Num(TopPattern+1,1)+' patterns, '+Num(Song.Len,1)+' in the order';
+  if SongTempo<>0 then S:=S+'   '+Num(SongTempo,1)+' bpm'
+ end;
+ if Playing then S:=S+'   playing '+Num(PlayPat,2)+':'+Num(PlayRow,2);
+ PutAt(2,21,'Song',A_HEAD); PutAt(8,21,Copy(S,1,72),A_TEXT);
+ S:=SndName; if AskReady then S:=S+'   beat expert ready' else S:=S+'   no beat expert';
+ PutAt(2,22,'Sound',A_HEAD); PutAt(8,22,Copy(S,1,72),A_DIM);
+ X:=2;
+ X:=Button(X,23,'F5','Play'); X:=Button(X,23,'F8','Stop'); X:=Button(X,23,'F7','Another take');
+ X:=Button(X,23,'Ctrl-Z','Undo'); X:=Button(X,23,'Ctrl-S','Save');
+ I:=Length(Input); if I>72 then I:=72;
+ Show(5+I,4)
+end;
+
+procedure DrawPattern;
 var I,R,C,X,A,FA:Integer; S:String; Cell:TCell; P:PPattern;
 begin
- PutPad(1,1,80,' PasTinyTrk   '+Song.Title,A_TITLE);
- PutAt(81-Length(FileName)-1,1,FileName,A_TITLE);
  S:='   ';
  for C:=0 to T_CHANS-1 do begin S:=S+' '+ChanName[C]; while Length(S)<3+(C+1)*13 do S:=S+' ' end;
  PutPad(1,2,PANEL-1,S,A_HEAD);
@@ -159,15 +277,39 @@ begin
  PutAt(1,22,S,A_DIM);
  if Length(Input)>76 then S:=Copy(Input,Length(Input)-75,76) else S:=Input;
  PutPad(1,23,80,'> '+S,A_BEAT);
- PutPad(1,24,80,Copy(Answer,1,80),A_ANSWER);
- if Prompting then S:=' Enter: do it   Esc: back to the pattern   type a request, a command or a line'
- else S:=' F1 help F2 save F3 load F5 song F6 pattern F8 stop  Enter ask a beat  F10 quit';
- PutPad(1,25,80,S,A_KEYS);
  if Prompting then begin
   I:=Length(Input); if I>76 then I:=76;
   Show(3+I,23)
- end else Show(0,0);
+ end else Show(0,0)
+end;
+
+procedure Draw; far;
+var S:String;
+begin
+ MenuBar(0);
+ PutPad(1,24,80,Copy(Answer,1,80),A_ANSWER);
+ if Prompting then S:=' Enter do it   Esc back to the pattern   a request, a command or a line of beats'
+ else if View=V_COMPOSE then S:=' F1 Help  F2 Compose  F3 Pattern  F4 Ideas  F5 Play  F10 Menu  Alt-X Quit'
+ else S:=' F1 Help  F2 Compose  F5 Song  F6 Pattern  F8 Stop  Enter Ask  F10 Menu';
+ PutPad(1,25,80,S,A_KEYS);
+ if View=V_COMPOSE then DrawCompose else DrawPattern;
  SeenRow:=PlayRow; SeenPat:=PlayPat; Dirty:=False
+end;
+
+(* The next key: one a script pressed, or one from the keyboard, with the
+   sound kept going while it waits.  A script that has no more keys gets
+   Esc, which leaves any box. *)
+function NextKey:Integer; far;
+var K:Integer;
+begin
+ while QHead<>QTail do begin
+  K:=Queue[QHead]; QHead:=(QHead+1) mod (QMAX+1);
+  if K>=K_SNAP then SaveScreen(SnapName[K-K_SNAP]+'.BIN')        (* a picture of the screen as it is now *)
+  else begin NextKey:=K; Exit end
+ end;
+ if Scripted then begin NextKey:=K_ESC; Exit end;
+ repeat SndPoll until KeyHit or Closing;
+ if KeyHit then NextKey:=GetKey else begin Quit:=True; NextKey:=K_ESC end
 end;
 
 procedure Say(S:String);
@@ -351,28 +493,28 @@ end;
 
 procedure Help;
 const Lines:array[1..24] of String[78]=(
- 'PasTinyTrk: a four channel tracker that takes beats in plain words',
+ 'PasTinyTrk: describe a song and it is written; a four channel tracker underneath',
  '',
- 'In the pattern   arrows, PgUp, PgDn, Home, End, Tab move',
+ 'F2 Compose   type what you want and press Enter:',
+ '   acid christmas song        sad slow tune        techno silent night',
+ '   make a house beat at 128 bpm      fast techno beat with no hats and a fill',
+ '   kick every 4 and snare on beats 2 and 4       bass c2 on the offbeats',
+ '   F4 lists the styles, tunes and moods it knows.   F7 writes another take.',
+ '   Ctrl-Z takes back the last thing asked for.',
+ '',
+ 'F3 Pattern   arrows, PgUp, PgDn, Home, End, Tab move',
  '   z s x d c v g b h n j m   notes of the octave, q 2 w 3 e r 5 t 6 y 7 u the next',
  '   0-9 a-f in the sample and command columns     Del or . clears',
  '   [ ]  octave     < >  sample     - +  pattern     Space  play or stop',
  '',
- 'Enter opens the line.  A whole song:  acid christmas song    techno silent night',
- 'or what the drums and the bass should do:',
- '   make a house beat at 128 bpm          fast techno beat with no hats',
- '   kick every 4 and snare on beats 2 and 4     bass c2 on the offbeats',
- '   dnb groove with a fill                tempo 140',
- 'or a line of the beat language:  =HOUSE:T128:-H:K/3:BC2/4+2:!FILL',
- 'or a command:',
- '   save NAME    load NAME    wav NAME    new    clear    quit',
- '   pattern N    order 0 0 1 2    copy N (this pattern to N)    bar N, bar all',
- '   play, play song, stop    rate 11025    device auto, sb, adlib, speaker, none',
- '   melody e3 . e3 . e3 . . .     a note every 2 rows of channel 4',
- '   melody every 4 from 32 c3 d3 e3   sample 10 VOICE: a WAV file for melody',
- '   fx 4 0-15 486    a command on rows of a channel: 4 vibrato, 7 tremolo,',
- '   E9 retrigger, EC cut, ED delay, E1 E2 fine slides, EA EB fine volume',
- '   acid c2 c2! c3~ . c2 g2!   a 303 line     styles, tunes: what can be asked for',
+ 'F5 play the song   F6 play the pattern   F8 stop   F10 the menus   Alt-X quit',
+ '',
+ 'The Compose box, and F9 or Enter in the pattern, also take commands:',
+ '   =HOUSE:T128:-H:K/3:BC2/4+2:!FILL  a line of beats    save, load, wav NAME',
+ '   pattern N   order 0 0 1 2   copy N   bar N, bar all   title TEXT   tempo 140',
+ '   melody e3 . e3 . g3     melody every 4 from 32 c3 d3     sample 10 VOICE',
+ '   acid c2 c2! c3~ . c2 g2!     fx 4 0-15 486 (4 vibrato, 7 tremolo, E9 retrigger,',
+ '   EC cut, ED delay, E1 E2 fine slides)    device sb, adlib, speaker    rate 11025',
  'The patterns the expert starts from are in BEATS.TXT; add your own there.',
  'Press a key.');
 var I:Integer;
@@ -380,19 +522,48 @@ begin
  for I:=1 to 25 do PutPad(1,I,80,'',A_TEXT);
  for I:=1 to 24 do if I=1 then PutAt(3,I+1,Lines[I],A_BEAT) else PutAt(3,I+1,Lines[I],A_TEXT);
  Show(0,0);
- repeat SndPoll until KeyHit or Closing;
- if KeyHit then I:=GetKey;
+ I:=NextKey;
  Dirty:=True
 end;
 
 procedure Command(S:String); forward;
 
 (* A line of the arranger's script: shown in a script, and done. *)
+(* A line is carried out, and what it changed in the pattern is then shown
+   going in, note by note from the top, on the Pattern screen.  Any key
+   ends the show; the pattern is the same with it and without. *)
+procedure Watched(Line:String; Level:Integer);
+var P:PPattern; Pat,R,C,OldView,OldRow,OldChan:Integer; T:Longint; Said:String;
+begin
+ if not (Watch and Live) or Skip then begin Command(Line); Exit end;
+ Pat:=CurPat; P:=Song.Pat[Pat];
+ if P<>nil then Was[Level]:=P^ else FillChar(Was[Level],SizeOf(TPattern),0);
+ Command(Line);
+ P:=Song.Pat[Pat];
+ if (CurPat<>Pat) or (P=nil) or ((Level=0) and SongMade) then Exit;
+ Now[Level]:=P^; P^:=Was[Level];
+ OldView:=View; OldRow:=CurRow; OldChan:=CurChan; Said:=Answer;
+ View:=V_PATTERN; Answer:='writing   '+Copy(Line,1,50)+'   (any key skips)';
+ for R:=0 to T_ROWS-1 do for C:=0 to T_CHANS-1 do
+  if Longint(Now[Level][R,C])<>Longint(P^[R,C]) then begin
+   P^[R,C]:=Now[Level][R,C];
+   if not Skip then begin
+    CurRow:=R; CurChan:=C; T:=Ticks; Draw;
+    Inc(Shown); if Shown=ShotAt then SaveScreen(ShotName+'.BIN');
+    if not Scripted then begin
+     repeat until (Ticks-T>=PACE) or (Ticks<T) or KeyHit;
+     if KeyHit then begin Skip:=True; T:=GetKey end
+    end
+   end
+  end;
+ View:=OldView; CurRow:=OldRow; CurChan:=OldChan; Answer:=Said; Dirty:=True
+end;
+
 procedure ArrLine(Line:String); far;
 begin
  if Scripted then WriteLn('  ',Line);
  if Line[1]=';' then Exit;
- Answer:=''; Command(Line);
+ Answer:=''; Watched(Line,1);
  if Scripted and (Pos(' beat at ',Line)>0) and (Answer<>'') then WriteLn('  ',Answer)
 end;
 
@@ -419,16 +590,60 @@ end;
 procedure MakeSong(Request:String);
 var F:String;
 begin
+ if Live and not SameAgain and not SongEmpty then
+  if MsgBox('A new song','This writes a new song in place of the one in memory.|Ctrl-Z afterwards brings the old one back.','Write it|Cancel')<>0 then begin
+   Declined:=True; Say('the song is as it was'); Exit
+  end;
  MoodFile:=HomeDir+'MOOD.BIN';
- Pause(True);
+ Pause(True); InArr:=True;
  F:=HomeDir+'TUNES.TXT';
  if not Arrange(Request,F,ArrLine) then begin
   F:='TUNES.TXT';
-  if not Arrange(Request,F,ArrLine) then begin Pause(False); Say(ArrWhy); Exit end
+  if not Arrange(Request,F,ArrLine) then begin InArr:=False; Pause(False); Say(ArrWhy); Exit end
  end;
- Pause(False);
+ InArr:=False; Pause(False);
+ LastSong:=Request; SongMade:=True;
  CurPat:=1; CurRow:=0; Say('a song: '+ArrWhy)
 end;
+
+procedure TryQuit;
+begin
+ if Live and Modified then
+  case MsgBox('Quit','The song has changes that are not saved.','Save and quit|Quit|Cancel') of
+   0: begin Command('save'); Quit:=not Modified end;
+   1: Quit:=True
+  end
+ else Quit:=True
+end;
+
+(* A line of keys from a script: names of keys, and anything else typed
+   letter by letter.  snap:NAME writes the screen to NAME.BIN at that point. *)
+procedure PushKeys(Rest:String);
+const NK=29;
+ Names:array[1..NK] of String[6]=('enter','esc','tab','up','down','left','right','home','end','pgup','pgdn',
+  'space','bs','del','f1','f2','f3','f4','f5','f6','f7','f8','f9','f10','ctrl-s','ctrl-z','ctrl-o','ctrl-n','alt-x');
+ Codes:array[1..NK] of Integer=(K_ENTER,K_ESC,K_TAB,K_UP,K_DOWN,K_LEFT,K_RIGHT,K_HOME,K_END,K_PGUP,K_PGDN,
+  32,K_BS,K_DEL,K_F1,K_F2,K_F3,K_F4,K_F5,K_F6,K_F7,K_F8,K_F9,K_F10,K_CTRLS,K_CTRLZ,K_CTRLO,K_CTRLN,K_ALTX);
+var W:String; I,K:Integer;
+ procedure Push(K:Integer);
+ begin
+  if (QTail+1) mod (QMAX+1)<>QHead then begin Queue[QTail]:=K; QTail:=(QTail+1) mod (QMAX+1) end
+ end;
+begin
+ if QHead=QTail then SnapN:=0;
+ while Rest<>'' do begin
+  W:=Word1(Rest); K:=0;
+  for I:=1 to NK do if Lower(W)=Names[I] then K:=Codes[I];
+  if K<>0 then Push(K)
+  else if (Lower(Copy(W,1,5))='snap:') and (Length(W)>5) and (SnapN<NSNAP) then begin
+   SnapName[SnapN]:=Upper(Copy(W,6,8)); Push(K_SNAP+SnapN); Inc(SnapN)
+  end
+  else for I:=1 to Length(W) do Push(Ord(W[I]))
+ end
+end;
+
+procedure HandleKey(K:Integer); forward;
+
 
 procedure Command(S:String);
 var W,Rest,Line,Q:String; V,I,N:Integer; P,P2:PPattern;
@@ -437,19 +652,19 @@ begin
  while (S<>'') and (S[1]=' ') do Delete(S,1,1);
  if S='' then Exit;
  Rest:=S; W:=Lower(Word1(Rest));
- if ((W='quit') or (W='exit')) and (Rest='') then Quit:=True
+ if ((W='quit') or (W='exit')) and (Rest='') then begin if Live then TryQuit else Quit:=True end
  else if (W='help') and (Rest='') then begin if not Scripted then Help end
  else if W='save' then begin
   if Rest<>'' then FileName:=Upper(WithExt(Rest,'.MOD'));
   Pause(True);
-  if SaveMod(FileName) then Say('saved '+FileName) else Say('could not write '+FileName);
+  if SaveMod(FileName) then begin Modified:=False; Say('saved '+FileName) end else Say('could not write '+FileName);
   Pause(False)
  end
  else if (W='load') and (Rest<>'') and (Pos(' ',Rest)=0) then begin
   StopPlay;
   if LoadMod(WithExt(Rest,'.MOD')) then begin
    FileName:=Upper(WithExt(Rest,'.MOD')); CurPat:=Song.Order[0]; CurOrder:=0; CurRow:=0;
-   Say('loaded '+FileName)
+   Modified:=False; Say('loaded '+FileName)
   end else Say('could not read '+WithExt(Rest,'.MOD')+' as a four channel module')
  end
  else if (W='wav') and (Pos(' ',Rest)=0) then begin
@@ -461,7 +676,28 @@ begin
  else if (W='new') and (Rest='') then begin
   StopPlay; NewSong;
   if not MakeKit then Say('no memory for the kit') else Say('a new song');
-  CurSmp:=K_LEAD; CurPat:=0; CurRow:=0; CurOrder:=0; FromBar:=0; ToBar:=3
+  CurSmp:=K_LEAD; CurPat:=0; CurRow:=0; CurOrder:=0; FromBar:=0; ToBar:=3;
+  if not InArr then begin Modified:=False; if Live then FileName:='SONG.MOD' end
+ end
+ else if (W='keys') and Scripted then begin
+  (* a script presses keys: they are answered as on the screen, boxes and all *)
+  PushKeys(Rest); Live:=True;
+  while (QHead<>QTail) and not Quit do begin Draw; HandleKey(NextKey) end;
+  Live:=False; Draw
+ end
+ else if (W='shot') and Scripted and IsNumber(Word1(Rest),V) and (Rest<>'') then begin
+  (* a picture of the screen when the Vth note from now is shown going in *)
+  Shown:=0; ShotAt:=V; ShotName:=Upper(Copy(Rest,1,8))
+ end
+ else if (W='undo') and (Rest='') then begin
+  if not HaveUndo then Say('there is nothing to take back')
+  else begin
+   StopPlay;
+   if LoadMod(UNDOFILE) then begin
+    CurPat:=UndoPat; CurRow:=0; CurOrder:=0; FileName:=UndoName; Modified:=UndoMod; HaveUndo:=False;
+    Say('taken back: '+UndoWhat)
+   end else Say('could not read '+UNDOFILE)
+  end
  end
  else if (W='clear') and (Rest='') then begin ClearPattern(CurPat); Say('pattern '+Num(CurPat,1)+' is empty') end
  else if (W='stop') and (Rest='') then begin StopPlay; Say('stopped') end
@@ -606,15 +842,8 @@ begin
   K_STAB: CurChan:=(CurChan+T_CHANS-1) mod T_CHANS;
   K_RIGHT: if CurField<2 then Inc(CurField) else begin CurField:=0; CurChan:=(CurChan+1) mod T_CHANS end;
   K_LEFT: if CurField>0 then Dec(CurField) else begin CurField:=2; CurChan:=(CurChan+T_CHANS-1) mod T_CHANS end;
-  K_F1: Help;
-  K_F2: begin Prompting:=True; Input:='save '+FileName end;
-  K_F4: begin SaveScreen('SCREEN.BIN'); Say('the screen is in SCREEN.BIN') end;
-  K_F3: begin Prompting:=True; Input:='load ' end;
-  K_F5: StartPlay(-1);
-  K_F6: StartPlay(CurPat);
-  K_F8,K_ESC: StopPlay;
-  K_F9,K_ENTER: begin Prompting:=True; Input:='' end;
-  K_F10,K_ALTX: Quit:=True;
+  K_ESC: StopPlay;
+  K_ENTER: begin Prompting:=True; Input:='' end;
   32: if Playing then StopPlay else StartPlay(CurPat);
   K_DEL: begin
    P:=Pattern(CurPat);
@@ -623,7 +852,7 @@ begin
     1: Sample:=0;
     2: begin Effect:=0; Param:=0 end
    end;
-   MoveRow(1)
+   Modified:=True; MoveRow(1)
   end
   else if (K>=32) and (K<127) then begin
    C:=Chr(K); if (C>='A') and (C<='Z') then C:=Chr(K+32);
@@ -641,11 +870,12 @@ begin
      if N>0 then begin
       N:=N+(Octave-1)*12;
       if N<=T_NOTES then begin
-       P^[CurRow,CurChan].Note:=N; P^[CurRow,CurChan].Sample:=CurSmp; MoveRow(1)
+       P^[CurRow,CurChan].Note:=N; P^[CurRow,CurChan].Sample:=CurSmp; Modified:=True; MoveRow(1)
       end
      end
     end else begin
      D:=Pos(UpCase(C),Hex)-1;
+     if D>=0 then Modified:=True;
      if D>=0 then with P^[CurRow,CurChan] do
       if CurField=1 then begin
        V:=((Sample shl 4) or D) and $FF; if V>T_MAXSMP then V:=D; Sample:=V
@@ -659,16 +889,414 @@ begin
  end
 end;
 
+(* A line of the beat language in plain words: "=TECHNO:T160:-H:!FILL" is
+   "techno pattern, 160 bpm, no hats, a fill in the last bar". *)
+function Plain(Line:String):String;
+var R,Item:String; P:Integer;
+
+ function Track(C:Char):String;
+ begin
+  case C of
+   'K': Track:='kick'; 'S': Track:='snare'; 'C': Track:='clap'; 'H': Track:='hats';
+   'O': Track:='open hats'; 'B': Track:='bass'
+   else Track:=C
+  end
+ end;
+
+ (* /4+2,@6: every 4 steps from step 2, on step 6; a bass note stands before its hit *)
+ function Hits(S:String):String;
+ var R,H,Note,Steps:String; P,Q:Integer;
+ begin
+  R:=''; Steps:='';
+  while S<>'' do begin
+   P:=Pos(',',S); if P=0 then P:=Length(S)+1;
+   H:=Copy(S,1,P-1); Delete(S,1,P);
+   Note:='';
+   while (H<>'') and not (H[1] in ['/','@']) do begin Note:=Note+H[1]; Delete(H,1,1) end;
+   if Note<>'' then Note:=Note+' ';
+   if (H<>'') and (H[1]='@') then begin
+    if Steps<>'' then Steps:=Steps+', ';
+    Steps:=Steps+Note+Copy(H,2,3)
+   end else if H<>'' then begin
+    if R<>'' then R:=R+' and ';
+    Q:=Pos('+',H);
+    if Q=0 then R:=R+Note+'every '+Copy(H,2,3)+' steps'
+    else R:=R+Note+'every '+Copy(H,2,Q-2)+' steps from step '+Copy(H,Q+1,3)
+   end
+  end;
+  if Steps<>'' then begin
+   if R<>'' then R:=R+' and ';
+   if Pos(',',Steps)>0 then R:=R+'on steps '+Steps else R:=R+'on step '+Steps
+  end;
+  Hits:=R
+ end;
+
+begin
+ R:='';
+ while Line<>'' do begin
+  P:=Pos(':',Line); if P=0 then P:=Length(Line)+1;
+  Item:=Copy(Line,1,P-1); Delete(Line,1,P);
+  if Item<>'' then begin
+   if R<>'' then R:=R+', ';
+   case Item[1] of
+    '=': R:=R+Lower(Copy(Item,2,20))+' pattern';
+    'T': R:=R+Copy(Item,2,3)+' bpm';
+    '-': if Length(Item)>1 then R:=R+'no '+Track(Item[2]);
+    '!': if Item='!FILL' then R:=R+'a fill in the last bar' else if Item='!HALF' then R:=R+'half time' else R:=R+Item
+    else R:=R+Track(Item[1])+' '+Hits(Copy(Item,2,255))
+   end
+  end
+ end;
+ Plain:=R
+end;
+
+(* Does this line change the song?  What does is put by for undo first. *)
+function Changing(S:String):Boolean;
+const Quiet=',shot,save,play,stop,help,quit,exit,styles,tunes,show,device,rate,pattern,pat,bar,row,use,wav,undo,screen,keys,';
+begin
+ Changing:=Pos(','+Lower(Word1(S))+',',Quiet)=0
+end;
+
+(* The song as it is now goes into UNDO.MOD, for one step back. *)
+procedure PutBy(What:String);
+begin
+ if not Live then Exit;
+ Pause(True);
+ HaveUndo:=SaveMod(UNDOFILE); UndoPat:=CurPat; UndoWhat:=Copy(What,1,60); UndoName:=FileName; UndoMod:=Modified;
+ Pause(False)
+end;
+
+(* What was typed is done, and remembered with what came of it. *)
+procedure Submit(S:String);
+var Got,Line,First:String; Beat:TBeat; Changes:Boolean;
+begin
+ while (S<>'') and (S[1]=' ') do Delete(S,1,1);
+ if S='' then Exit;
+ Changes:=Changing(S);
+ Line:=S; First:=Lower(Word1(Line));
+ if Changes then PutBy(S);
+ if S<>LastSong then ArrTake:=0;
+ Answer:=''; Declined:=False; Skip:=False; SongMade:=False;
+ if Changes then Watched(S,0) else Command(S);
+ if Changes and not Declined and (First<>'load') and (First<>'new') then Modified:=True;
+ Got:=Answer;
+ (* the mood expert's own line is not for the list *)
+ if Pos(', mood ',Got)>0 then Got:=Copy(Got,1,Pos(', mood ',Got)-1)+')';
+ Line:=Got;
+ if Copy(Line,1,16)='(second choice) ' then Delete(Line,1,16);
+ if (Pos(' ',Line)=0) and (Line<>'') and Compile(Line,Beat) then Got:=Plain(Line)+'   '+Line;
+ if Got<>'' then begin
+  HistAsk[HistN mod NHIST]:=Copy(S,1,76); HistGot[HistN mod NHIST]:=Copy(Got,1,150); Inc(HistN);
+  if HistN>=2*NHIST then HistN:=HistN-NHIST;
+  if View=V_COMPOSE then Answer:=''          (* it stands in the list *)
+ end;
+ Dirty:=True
+end;
+
+(* A file of the folder, chosen from a list or typed; '' if none was. *)
+function PickFile(Title,Ext:String):String;
+var Files:TFileNames; Items:TItems; N,I,C:Integer; S:String;
+begin
+ PickFile:='';
+ N:=ListFiles(Ext,Files);
+ if N>V_MAXLIST-1 then N:=V_MAXLIST-1;
+ (* by name; the file that undo keeps is not one to open *)
+ C:=0;
+ for I:=0 to N-1 do if Files[I]<>UNDOFILE then begin Files[C]:=Files[I]; Inc(C) end;
+ N:=C;
+ for I:=1 to N-1 do begin
+  S:=Files[I]; C:=I;
+  while (C>0) and (Files[C-1]>S) do begin Files[C]:=Files[C-1]; Dec(C) end;
+  Files[C]:=S
+ end;
+ Items[0]:='(type a name)';
+ for I:=0 to N-1 do Items[I+1]:=Files[I];
+ if N=0 then C:=0 else C:=ListBox(Title,Items,N+1,1);
+ if C<0 then Exit;
+ if C>0 then begin PickFile:=Items[C]; Exit end;
+ S:='';
+ if InputBox(Title,'File name ('+Ext+' is added if you leave it off)',S,60) then PickFile:=S
+end;
+
+(* A name without its folder and ending, for the name a save offers. *)
+function BaseName(S:String):String;
+var I:Integer;
+begin
+ for I:=Length(S) downto 1 do if S[I] in ['\','/',':'] then begin Delete(S,1,I); Break end;
+ if Pos('.',S)>0 then S:=Copy(S,1,Pos('.',S)-1);
+ BaseName:=S
+end;
+
+const
+ C_NEW=1; C_OPEN=2; C_SAVE=3; C_SAVEAS=4; C_WAV=5; C_QUIT=6;
+ C_COMPOSE=10; C_PLAYSONG=11; C_STOP=12; C_TAKE=13; C_UNDO=14; C_TITLE=15; C_IDEAS=16; C_WATCH=17;
+ C_EDIT=20; C_PLAYPAT=21; C_ASKBEAT=22; C_CLEAR=23; C_COPY=24; C_NEXTPAT=25; C_PREVPAT=26;
+ C_DEVICE=30; C_RATE=31;
+ C_HELP=40; C_CMD=41; C_ABOUT=42;
+ NITEM=32;
+type TMenuItem=record Menu:Byte; Text:String[24]; Key:String[7]; Id:Byte end;
+const Items:array[1..NITEM] of TMenuItem=(
+ (Menu:1; Text:'New song';            Key:'Ctrl-N'; Id:C_NEW),
+ (Menu:1; Text:'Open...';             Key:'Ctrl-O'; Id:C_OPEN),
+ (Menu:1; Text:'Save';                Key:'Ctrl-S'; Id:C_SAVE),
+ (Menu:1; Text:'Save as...';          Key:'';       Id:C_SAVEAS),
+ (Menu:1; Text:'-';                   Key:'';       Id:0),
+ (Menu:1; Text:'Write a WAV file...'; Key:'';       Id:C_WAV),
+ (Menu:1; Text:'-';                   Key:'';       Id:0),
+ (Menu:1; Text:'Quit';                Key:'Alt-X';  Id:C_QUIT),
+ (Menu:2; Text:'Describe a song';     Key:'F2';     Id:C_COMPOSE),
+ (Menu:2; Text:'Ideas: what it knows...'; Key:'F4'; Id:C_IDEAS),
+ (Menu:2; Text:'Another take';        Key:'F7';     Id:C_TAKE),
+ (Menu:2; Text:'Undo the last request'; Key:'Ctrl-Z'; Id:C_UNDO),
+ (Menu:2; Text:'-';                   Key:'';       Id:0),
+ (Menu:2; Text:'Play the song';       Key:'F5';     Id:C_PLAYSONG),
+ (Menu:2; Text:'Stop';                Key:'F8';     Id:C_STOP),
+ (Menu:2; Text:'-';                   Key:'';       Id:0),
+ (Menu:2; Text:'Title...';            Key:'';       Id:C_TITLE),
+ (Menu:2; Text:'Watch it write: on/off'; Key:'';     Id:C_WATCH),
+ (Menu:3; Text:'Show the notes';      Key:'F3';     Id:C_EDIT),
+ (Menu:3; Text:'Play this pattern';   Key:'F6';     Id:C_PLAYPAT),
+ (Menu:3; Text:'Ask for a beat...';   Key:'';       Id:C_ASKBEAT),
+ (Menu:3; Text:'-';                   Key:'';       Id:0),
+ (Menu:3; Text:'Next pattern';        Key:'+';      Id:C_NEXTPAT),
+ (Menu:3; Text:'Previous pattern';    Key:'-';      Id:C_PREVPAT),
+ (Menu:3; Text:'Copy to pattern...';  Key:'';       Id:C_COPY),
+ (Menu:3; Text:'Empty this pattern';  Key:'';       Id:C_CLEAR),
+ (Menu:4; Text:'Device...';           Key:'';       Id:C_DEVICE),
+ (Menu:4; Text:'Mixing rate...';      Key:'';       Id:C_RATE),
+ (Menu:5; Text:'Help';                Key:'F1';     Id:C_HELP),
+ (Menu:5; Text:'Type a command';      Key:'F9';     Id:C_CMD),
+ (Menu:5; Text:'-';                   Key:'';       Id:0),
+ (Menu:5; Text:'About';               Key:'';       Id:C_ABOUT));
+
+(* A word chosen from what the tracker knows is put into the Compose box. *)
+procedure Ideas;
+const NMOOD=9;
+ Moods:array[1..NMOOD] of String[10]=('happy','bouncy','calm','sad','dark','epic','classical','hopeful','strange');
+var L:TItems; N,I,C,P:Integer; S,W:String;
+begin
+ L[0]:='A style of beat'; L[1]:='A tune it knows'; L[2]:='A mood for a new tune';
+ C:=ListBox('Ideas',L,3,0);
+ if C<0 then Exit;
+ N:=0;
+ case C of
+  0: for I:=1 to BankCount do if N<V_MAXLIST then begin L[N]:=Lower(Bank[I].Name); Inc(N) end;
+  1: begin
+      S:=TuneNames(HomeDir+'TUNES.TXT'); if S='' then S:=TuneNames('TUNES.TXT');
+      while (S<>'') and (N<V_MAXLIST) do begin
+       P:=Pos(',',S); if P=0 then P:=Length(S)+1;
+       W:=Copy(S,1,P-1); Delete(S,1,P);
+       while (W<>'') and (W[1]=' ') do Delete(W,1,1);
+       if W<>'' then begin L[N]:=W; Inc(N) end
+      end
+     end;
+  2: for I:=1 to NMOOD do begin L[N]:=Moods[I]; Inc(N) end
+ end;
+ if N=0 then begin Say('there is nothing to list'); Exit end;
+ case C of
+  0: I:=ListBox('Styles',L,N,0);
+  1: I:=ListBox('Tunes',L,N,0)
+  else I:=ListBox('Moods',L,N,0)
+ end;
+ if I<0 then Exit;
+ View:=V_COMPOSE; Prompting:=False;
+ if (Input<>'') and (Input[Length(Input)]<>' ') then Input:=Input+' ';
+ Input:=Input+L[I];
+ if (C=2) and (Pos('tune',Input)=0) and (Pos('song',Input)=0) then Input:=Input+' tune';
+ Say('added to the box: go on typing, or press Enter')
+end;
+
+(* What a menu item, or its key, does. *)
+procedure DoItem(Id:Integer);
+const NDEV=5;
+ DevText:array[0..NDEV-1] of String[30]=('Whatever is found','Sound Blaster','AdLib','PC speaker','No sound');
+ DevWord:array[0..NDEV-1] of String[8]=('auto','sb','adlib','speaker','none');
+ NRATE=4; Rates:array[0..NRATE-1] of Word=(8000,11025,16000,22050);
+var S:String; L:TItems; I,V:Integer;
+begin
+ Dirty:=True;
+ case Id of
+  C_NEW: begin
+   if Modified then
+    if MsgBox('New song','The song has changes that are not saved.','Start anew|Cancel')<>0 then Exit;
+   PutBy('new song'); Command('new'); HistN:=0; LastSong:=''; View:=V_COMPOSE
+  end;
+  C_OPEN: begin
+   if Modified then
+    if MsgBox('Open','The song has changes that are not saved.','Open another|Cancel')<>0 then Exit;
+   S:=PickFile('Open a module','.MOD');
+   if S<>'' then begin PutBy('open '+S); Command('load '+S) end
+  end;
+  C_SAVE: Command('save');
+  C_SAVEAS: begin
+   S:=BaseName(FileName);
+   if InputBox('Save as','File name (.MOD is added)',S,60) and (S<>'') then Command('save '+S)
+  end;
+  C_WAV: begin
+   S:=BaseName(FileName);
+   if InputBox('Write a WAV file','File name (.WAV is added)',S,60) and (S<>'') then Command('wav '+S)
+  end;
+  C_QUIT: TryQuit;
+  C_COMPOSE: begin View:=V_COMPOSE; Prompting:=False; Input:='' end;
+  C_EDIT: begin View:=V_PATTERN; Prompting:=False; Input:='' end;
+  C_PLAYSONG: StartPlay(-1);
+  C_PLAYPAT: StartPlay(CurPat);
+  C_STOP: StopPlay;
+  C_TAKE:
+   if LastSong='' then Say('ask for a song first; another take writes a different tune for the same words')
+   else begin Inc(ArrTake); SameAgain:=True; Submit(LastSong); SameAgain:=False end;
+  C_UNDO: Command('undo');
+  C_TITLE: begin
+   S:=Song.Title;
+   if InputBox('Title','The title of the song',S,20) and (S<>'') then begin Command('title '+S); Modified:=True end
+  end;
+  C_IDEAS: Ideas;
+  C_WATCH: begin
+   Watch:=not Watch;
+   if Watch then Say('the notes are shown going in; any key skips') else Say('songs are written without the show')
+  end;
+  C_ASKBEAT: begin
+   S:='';
+   if InputBox('Ask for a beat','What should the drums and the bass of this pattern do?',S,72) then Submit(S)
+  end;
+  C_CLEAR:
+   if MsgBox('Empty this pattern','Every note of pattern '+Num(CurPat,1)+' goes.','Empty it|Cancel')=0 then Submit('clear');
+  C_COPY: begin
+   S:='';
+   if InputBox('Copy this pattern','To which pattern (0 to '+Num(T_MAXPAT-1,1)+')?',S,20) then Submit('copy '+S)
+  end;
+  C_NEXTPAT: if CurPat<T_MAXPAT-1 then Inc(CurPat);
+  C_PREVPAT: if CurPat>0 then Dec(CurPat);
+  C_DEVICE: begin
+   for I:=0 to NDEV-1 do L[I]:=DevText[I];
+   I:=ListBox('Sound device',L,NDEV,SndWant);
+   if I>=0 then Command('device '+DevWord[I])
+  end;
+  C_RATE: begin
+   V:=NRATE-1;
+   for I:=0 to NRATE-1 do begin L[I]:=Num(Rates[I],1)+' Hz'; if Rates[I]=MixRate then V:=I end;
+   I:=ListBox('Mixing rate',L,NRATE,V);
+   if I>=0 then Command('rate '+Num(Rates[I],1))
+  end;
+  C_HELP: Help;
+  C_CMD:
+   if View=V_COMPOSE then Say('type it in the box: commands work there too')
+   else begin Prompting:=True; Input:='' end;
+  C_ABOUT: I:=MsgBox('About','PasTinyTrk|A four channel MOD tracker that writes songs from plain words.|Part of PasTiny, MIT licence.','OK')
+ end;
+ Dirty:=True
+end;
+
+(* A menu is open: arrows move, Enter chooses, Esc closes. *)
+procedure RunMenu(M:Integer);
+var I,K,N,W,Cur,Y,Chosen:Integer; First:array[1..NMENU] of Integer; S:String; C:Char;
+
+ function Count(M:Integer):Integer;
+ var I,N:Integer;
+ begin
+  N:=0;
+  for I:=1 to NITEM do if Items[I].Menu=M then Inc(N);
+  Count:=N
+ end;
+
+ procedure Step(D:Integer);
+ begin
+  repeat Cur:=(Cur+D+N) mod N until Items[First[M]+Cur].Id<>0
+ end;
+
+begin
+ for I:=NITEM downto 1 do First[Items[I].Menu]:=I;
+ Cur:=0; Chosen:=0;
+ repeat
+  N:=Count(M); W:=0;
+  for I:=0 to N-1 do with Items[First[M]+I] do if Length(Text)+Length(Key)+5>W then W:=Length(Text)+Length(Key)+5;
+  Draw; MenuBar(M);
+  Box(MenuX[M],2,W+2,N+2,'');
+  for I:=0 to N-1 do with Items[First[M]+I] do begin
+   Y:=3+I;
+   if Id=0 then begin
+    S:=Chr(195); while Length(S)<W+1 do S:=S+Chr(196); S:=S+Chr(180);
+    PutAt(MenuX[M],Y,S,A_BOX)
+   end else if I=Cur then begin
+    PutPad(MenuX[M]+1,Y,W,' '+Text,A_SEL); PutAt(MenuX[M]+W-Length(Key),Y,Key,A_SEL)
+   end else begin
+    PutPad(MenuX[M]+1,Y,W,' '+Text,A_BOX); PutAt(MenuX[M]+2,Y,Text[1],A_BOXKEY);
+    PutAt(MenuX[M]+W-Length(Key),Y,Key,A_BOXDIM)
+   end
+  end;
+  Show(0,0);
+  K:=NextKey;
+  case K of
+   K_UP: Step(-1);
+   K_DOWN: Step(1);
+   K_LEFT: begin M:=(M+NMENU-2) mod NMENU+1; Cur:=0 end;
+   K_RIGHT: begin M:=M mod NMENU+1; Cur:=0 end;
+   K_ESC,K_F10: Chosen:=-1;
+   K_ENTER: Chosen:=Items[First[M]+Cur].Id
+   else if (K>32) and (K<127) then begin
+    C:=UpCase(Chr(K));
+    for I:=0 to N-1 do with Items[First[M]+I] do if (Id<>0) and (Chosen=0) and (UpCase(Text[1])=C) then Chosen:=Id
+   end
+  end
+ until Chosen<>0;
+ Dirty:=True;
+ if Chosen>0 then begin Draw; DoItem(Chosen) end
+end;
+
+procedure ComposeKey(K:Integer);
+var S:String;
+begin
+ Dirty:=True;
+ if K=K_ENTER then begin
+  if Input<>'' then begin S:=Input; Input:=''; Submit(S) end
+ end
+ else if K=K_ESC then begin if Input<>'' then Input:='' else StopPlay end
+ else if K=K_BS then begin if Input<>'' then Delete(Input,Length(Input),1) end
+ else if K=K_UP then begin if HistN>0 then Input:=HistAsk[(HistN-1) mod NHIST] end
+ else if K=K_TAB then View:=V_PATTERN
+ else if (K>=32) and (K<127) and (Length(Input)<MAXINPUT) then Input:=Input+Chr(K)
+end;
+
 procedure PromptKey(K:Integer);
+var S:String;
 begin
  Dirty:=True;
  if K=K_ESC then begin Prompting:=False; Input:='' end
  else if K=K_ENTER then begin
-  Prompting:=False; Command(Input); Input:=''
+  Prompting:=False; S:=Input; Input:=''; Submit(S)
  end
  else if K=K_BS then begin if Input<>'' then Delete(Input,Length(Input),1) end
  else if (K>=32) and (K<127) and (Length(Input)<MAXINPUT) then Input:=Input+Chr(K)
- else if (K=K_F10) or (K=K_ALTX) then Quit:=True
+end;
+
+(* A key on either view: the keys that mean the same everywhere first. *)
+procedure HandleKey(K:Integer);
+begin
+ Dirty:=True;
+ case K of
+  K_F1: Help;
+  K_F2: DoItem(C_COMPOSE);
+  K_F3: DoItem(C_EDIT);
+  K_F4: DoItem(C_IDEAS);
+  K_F5: StartPlay(-1);
+  K_F6: StartPlay(CurPat);
+  K_F7: DoItem(C_TAKE);
+  K_F8: StopPlay;
+  K_F9: DoItem(C_CMD);
+  K_F10,K_ALTF: RunMenu(1);
+  K_ALTS: RunMenu(2);
+  K_ALTP: RunMenu(3);
+  K_ALTO: RunMenu(4);
+  K_ALTH: RunMenu(5);
+  K_ALTX: TryQuit;
+  K_CTRLS: DoItem(C_SAVE);
+  K_CTRLZ: DoItem(C_UNDO);
+  K_CTRLO: DoItem(C_OPEN);
+  K_CTRLN: DoItem(C_NEW)
+  else if Prompting then PromptKey(K)
+  else if View=V_COMPOSE then ComposeKey(K)
+  else GridKey(K)
+ end
 end;
 
 procedure Run;
@@ -677,6 +1305,9 @@ begin
  CurPat:=0; CurRow:=0; CurChan:=0; CurField:=0; Octave:=2; CurSmp:=K_LEAD; CurOrder:=0;
  FromBar:=0; ToBar:=3; Input:=''; FileName:='SONG.MOD'; Prompting:=False; Quit:=False; Dirty:=True;
  Scripted:=not Interactive; Kept:=''; KeptLine:='';
+ Modified:=False; Live:=False; InArr:=False; Declined:=False; HaveUndo:=False; LastSong:=''; SameAgain:=False;
+ HistN:=0; QHead:=0; QTail:=0; SnapN:=0; ArrTake:=0; Watch:=True; Shown:=0; ShotAt:=0; Skip:=False; SongMade:=False; ViewKey:=NextKey; ViewBack:=Draw;
+ if Scripted then View:=V_PATTERN else View:=V_COMPOSE;
  if not LoadBank(HomeDir+'BEATS.TXT') and not LoadBank('BEATS.TXT') then begin
   Fatal('BEATS.TXT, the beat bank, is missing or has a line that is not a pattern.')
  end;
@@ -695,8 +1326,8 @@ begin
   end
  end else begin
   SysOpen;
-  HaveSound:=SndOpen;
-  Answer:='Enter, then type: acid christmas song   or   make a house beat at 128 bpm   (F1: help)';
+  HaveSound:=SndOpen; Live:=True;
+  Answer:='Type what you want and press Enter.  F1 is help, F10 the menus.';
   repeat
    SndPoll;
    if Playing and ((PlayRow<>SeenRow) or (PlayPat<>SeenPat)) then begin
@@ -705,9 +1336,7 @@ begin
     Dirty:=True
    end;
    if Dirty then Draw;
-   if KeyHit then begin
-    if Prompting then PromptKey(GetKey) else GridKey(GetKey)
-   end
+   if KeyHit then HandleKey(GetKey)
   until Quit or Closing;
   StopPlay; SndClose; SysClose
  end;

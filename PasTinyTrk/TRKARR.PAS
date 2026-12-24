@@ -35,6 +35,7 @@ interface
 type TEmit=procedure(Line:String);
 var ArrWhy:String;                         (* why no song was made, or what was chosen *)
  MoodFile:String;                          (* the mood expert, MOOD.BIN; '' or missing: keywords choose *)
+ ArrTake:Integer;                          (* 0: the tune a sentence always gets; another number, another tune for it *)
 (* The tunes of the file by their first names, with commas between; '' if there are none. *)
 function TuneNames(TuneFile:String):String;
 (* Is this sentence a request for a whole song?  It is if it says song,
@@ -376,6 +377,7 @@ procedure Invent(Q:String; Prog,Minor,Feel:Integer; var Name:String);
 var I,P,Tonic:Integer; A,B:TMotif; Pr:String;
 begin
  Seed:=7; for I:=1 to Length(Q) do Seed:=(Seed*31+Ord(Q[I])) mod 2147483;
+ if ArrTake<>0 then Seed:=(Seed+Longint(ArrTake)*7919) mod 2147483;
  for I:=1 to 3 do P:=Rnd(2);
  case Minor of
   1: P:=Rnd(NMAJOR);
