@@ -37,11 +37,14 @@ uses TRKSYS,TRKVIEW,TRKSONG,TRKKIT,TRKMIX,TRKSND,TRKASK,BEATLANG,TRKARR;
 const
  GRIDTOP=3; GRIDROWS=19; PANEL=58; MAXINPUT=250;
  A_TEXT=$07; A_DIM=$08; A_BEAT=$0F; A_BAR=$0E; A_ROW=$1F; A_CELL=$70; A_PLAY=$2F;
- A_TITLE=$30; A_KEYS=$70; A_ANSWER=$0E; A_HEAD=$0B;
+ A_ANSWER=$0E; A_HEAD=$0B;
+ (* the colours of PasTiny: who speaks in magenta and cyan, what is said in yellow and mint *)
+ A_YOU=$0D; A_ASK=$0E; A_TRK=$0B; A_GOT=$0A; A_MENU=$1F; A_MENUKEY=$1E; A_MENUDIM=$1B;
+ A_STATUS=$30; A_STATKEY=$3F; A_STATON=$3E;
  ChanName:array[0..T_CHANS-1] of String[10]=('kick','drums','bass','melody');
  Hex:String[16]='0123456789ABCDEF';
  (* kick red, snare yellow, clap magenta, hats cyan, bass green, lead blue, acid magenta and red *)
- SmpColour:array[1..9] of Byte=($0C,$0E,$0D,$0B,$03,$0A,$09,$0D,$0C);
+ SmpColour:array[1..9] of Byte=($0C,$0E,$0D,$0B,$07,$0A,$09,$0D,$0C);
 var
  CurPat,CurRow,CurChan,CurField,Octave,CurSmp,CurOrder:Integer;
  FromBar,ToBar:Integer;                (* where a beat is laid: bars 0..3 of the pattern *)
@@ -52,7 +55,7 @@ var
 
 const
  V_COMPOSE=0; V_PATTERN=1;
- NHIST=3; QMAX=255; NSNAP=16; K_SNAP=2000;
+ NHIST=4; QMAX=255; NSNAP=16; K_SNAP=2000;
  UNDOFILE='UNDO.MOD';
 var
  View:Integer;
@@ -70,6 +73,8 @@ var
  (* watching the notes go in: the pattern before a line and after it, for a
     request (0) and for a line of the arranger inside it (1) *)
  Watch,Skip,SongMade:Boolean;
+ Lvl:array[0..T_CHANS-1] of Integer;   (* how loud each channel is shown, of 1000 *)
+ SplashSkip:Boolean;
  Shown,ShotAt:Longint; ShotName:String[12];   (* a script's picture of the show at its Nth note *)
  Was,Now:array[0..1] of TPattern;
 const PACE=10;                         (* milliseconds a note, at least *)
@@ -130,19 +135,20 @@ end;
 const
  NMENU=5;
  MenuName:array[1..NMENU] of String[8]=('File','Song','Pattern','Sound','Help');
- MenuX:array[1..NMENU] of Integer=(2,8,14,23,30);
+ MenuX:array[1..NMENU] of Integer=(5,11,17,26,33);
 
 (* The top line: the menus, and to the right the song's title and file; a * for changes not saved. *)
 procedure MenuBar(Open:Integer);
 var M:Integer; S:String;
 begin
- PutPad(1,1,80,'',A_BOX);
+ PutPad(1,1,80,'',A_MENU); PutAt(2,1,Chr(17)+Chr(16),A_MENUDIM);
  for M:=1 to NMENU do
   if M=Open then PutAt(MenuX[M],1,' '+MenuName[M]+' ',A_SEL)
-  else begin PutAt(MenuX[M],1,' '+MenuName[M]+' ',A_BOX); PutAt(MenuX[M]+1,1,MenuName[M][1],A_BOXKEY) end;
+  else begin PutAt(MenuX[M],1,' '+MenuName[M]+' ',A_MENU); PutAt(MenuX[M]+1,1,MenuName[M][1],A_MENUKEY) end;
  S:=FileName; if Modified then S:='* '+S;
- if Song.Title<>'' then S:=Song.Title+'   '+S;
- PutAt(80-Length(S),1,S,A_BOX)
+ PutAt(80-Length(S),1,S,A_MENU);
+ if Modified then PutAt(80-Length(S),1,'*',A_MENUKEY);
+ if Song.Title<>'' then PutAt(77-Length(S)-Length(Song.Title),1,Song.Title,A_MENUDIM)
 end;
 
 (* The first tempo the song sets, or 0. *)
@@ -161,58 +167,108 @@ begin
  SongEmpty:=True
 end;
 
-(* A key and what it does, as a button; the column after it. *)
-function Button(X,Y:Integer; Key,What:String):Integer;
+(* How loud each channel is shown: full when the row played has a note in it, falling after. *)
+procedure Levels;
+var C:Integer; P:PPattern;
 begin
- PutAt(X,Y,' '+Key+' ',A_BOX); PutAt(X+Length(Key)+3,Y,What,A_TEXT);
- Button:=X+Length(Key)+Length(What)+6
+ if not Playing then begin for C:=0 to T_CHANS-1 do Lvl[C]:=0; Exit end;
+ if (PlayRow=SeenRow) and (PlayPat=SeenPat) then Exit;
+ P:=Song.Pat[PlayPat];
+ for C:=0 to T_CHANS-1 do
+  if (P<>nil) and (PlayRow>=0) and (PlayRow<T_ROWS) and (P^[PlayRow,C].Note<>0) then Lvl[C]:=1000
+  else Lvl[C]:=Longint(Lvl[C])*7 div 10
+end;
+
+(* The panel at the right of the Compose screen: the four channels as
+   bars, how far the song has played, the tempo, the sound and the expert. *)
+procedure DrawMonitor;
+const X=61; W=18;
+ Short:array[0..T_CHANS-1] of String[4]=('KICK','DRUM','BASS','TUNE');
+ Colour:array[0..T_CHANS-1] of Byte=($0A,$0B,$0D,$0E);
+var C,V:Integer; S:String;
+begin
+ Frame(59,2,22,18,'MONITOR',A_FRAME);
+ PutAt(X,3,'CHANNELS',A_DIM);
+ for C:=0 to T_CHANS-1 do begin
+  PutAt(X,4+C,Short[C],A_HEAD); Meter(X+5,4+C,W-5,Lvl[C],Colour[C],A_DIM)
+ end;
+ PutAt(X,9,'SONG',A_DIM);
+ if SongEmpty then PutAt(X,10,'no song yet',A_TEXT)
+ else begin
+  S:=Song.Title; if S='' then S:='untitled';
+  PutAt(X,10,Copy(S,1,W),A_BEAT);
+  PutAt(X,11,Num(TopPattern+1,1)+' patterns, '+Num(Song.Len,1)+' long',A_TEXT)
+ end;
+ V:=0;
+ if Playing and (Song.Len>0) then V:=(Longint(PlayOrder)*T_ROWS+PlayRow)*1000 div (Longint(Song.Len)*T_ROWS);
+ Meter(X,12,W-5,V,$0A,A_DIM);
+ if Playing then begin S:=Num(V div 10,1)+'%'; PutAt(X+W-Length(S),12,S,A_BEAT) end;
+ PutAt(X,13,'TEMPO',A_DIM);
+ if Playing then PutAt(X,14,Num(Tempo,1)+' bpm   '+Num(PlayPat,2)+':'+Num(PlayRow,2),A_TEXT)
+ else if SongTempo<>0 then PutAt(X,14,Num(SongTempo,1)+' bpm',A_TEXT)
+ else PutAt(X,14,'as you ask',A_TEXT);
+ PutAt(X,15,'SOUND',A_DIM);
+ S:=SndName; C:=Pos(', ',S);
+ if (C>0) and (C<=W+1) then begin PutAt(X,16,Copy(S,1,C-1),A_TEXT); PutAt(X,17,Copy(S,C+2,W),A_TEXT) end
+ else begin PutAt(X,16,Copy(S,1,W),A_TEXT); PutAt(X,17,Copy(S,W+1,W),A_TEXT) end;
+ PutAt(X,18,'EXPERT',A_DIM);
+ if AskReady then begin PutAt(X+8,18,Chr(254),A_GOT); PutAt(X+10,18,'ONLINE',A_GOT) end
+ else PutAt(X+8,18,'not here',$0C)
+end;
+
+(* Keys and what they do along a line; S is "key what" parted by two spaces. *)
+procedure KeyLine(X,Y:Integer; S:String; KeyAttr,WordAttr:Byte);
+var P:Integer; Item:String;
+begin
+ while S<>'' do begin
+  P:=Pos('  ',S); if P=0 then P:=Length(S)+1;
+  Item:=Copy(S,1,P-1); Delete(S,1,P+1);
+  P:=Pos(' ',Item);
+  PutAt(X,Y,Copy(Item,1,P-1),KeyAttr); PutAt(X+P,Y,Copy(Item,P+1,40),WordAttr);
+  X:=X+Length(Item)+2
+ end
 end;
 
 procedure DrawCompose;
-var I,N,X,Y:Integer; S:String;
+const TW=46;                           (* letters of a line of talk *)
+ Tries:array[0..4] of String[40]=('acid christmas song','sad slow tune','techno silent night at 140 bpm',
+  'make a house beat at 128 bpm','kick every 4 and snare on beats 2 and 4');
+var I,N,X,Y,C:Integer; S:String;
+ procedure Who(Y:Integer; Name:String; A:Byte);
+ begin PutAt(4,Y,Name,A); PutAt(8,Y,Chr(175),A) end;
 begin
  for I:=2 to 23 do PutPad(1,I,80,'',A_TEXT);
- Frame(1,3,80,7,'Describe a song, or a change to it',A_HEAD);
- if Length(Input)>72 then S:=Copy(Input,Length(Input)-71,72) else S:=Input;
- PutAt(3,4,'> '+S,A_BEAT);
- PutAt(3,6,'Try',A_DIM); PutAt(9,6,'acid christmas song      sad slow tune      techno silent night',A_TEXT);
- PutAt(9,7,'house beat at 128 bpm      kick every 4 and snare on beats 2 and 4',A_TEXT);
- PutAt(3,8,'F4',A_HEAD); PutAt(9,8,'lists the styles, tunes and moods it knows',A_DIM);
- Frame(1,10,80,11,'What was made',A_HEAD);
+ Frame(1,2,57,18,'COMPOSE',A_FRAME);
+ DrawMonitor;
+ Frame(1,20,80,4,'DESCRIBE A SONG',A_FRAME);
  if HistN=0 then begin
-  PutAt(3,12,'Nothing yet.  Type what you want in the box above and press Enter.',A_TEXT);
-  PutAt(3,14,'A sentence about a song writes a whole song: drums, bass, chords and a tune.',A_DIM);
-  PutAt(3,15,'A sentence about the drums or the bass changes the pattern you are in.',A_DIM);
-  PutAt(3,17,'F5 plays it.  Ctrl-Z takes the last request back.  F3 shows the notes.',A_DIM)
+  PutAt(4,4,'Hello!  Say what you want to hear in plain words,',A_DIM);
+  PutAt(4,5,'and a small network writes a four channel song.',A_DIM);
+  for I:=0 to 4 do begin Who(7+I,'YOU',A_YOU); PutAt(10,7+I,Tries[I],A_ASK) end;
+  Who(13,'TRK',A_TRK); PutAt(10,13,'drums, bass, chords and a tune, as a .MOD file',A_GOT);
+  PutAt(4,15,'F4 lists the styles, tunes and moods it knows.',A_DIM);
+  PutAt(4,16,'F5 plays the song.  Ctrl-Z takes a request back.',A_DIM);
+  PutAt(4,17,'F3 shows the notes.  F10 opens the menus.',A_DIM)
  end else begin
   N:=HistN; if N>NHIST then N:=NHIST;
   for I:=0 to N-1 do begin
-   Y:=11+I*3;
-   PutAt(3,Y,'> '+HistAsk[(HistN-N+I) mod NHIST],A_BEAT);
-   (* the answer on two lines, broken at a space *)
+   Y:=3+I*4;
+   Who(Y,'YOU',A_YOU); PutAt(10,Y,Copy(HistAsk[(HistN-N+I) mod NHIST],1,TW),A_ASK);
+   (* the answer on up to three lines, broken at spaces *)
    S:=HistGot[(HistN-N+I) mod NHIST];
-   if Length(S)>73 then begin
-    X:=73; while (X>40) and (S[X]<>' ') do Dec(X);
-    PutAt(5,Y+1,Copy(S,1,X),A_ANSWER); PutAt(5,Y+2,Copy(S,X+1,73),A_ANSWER)
-   end else PutAt(5,Y+1,S,A_ANSWER)
+   Who(Y+1,'TRK',A_TRK);
+   for X:=1 to 3 do if S<>'' then begin
+    C:=Length(S);
+    if C>TW then begin C:=TW; while (C>20) and (S[C]<>' ') do Dec(C) end;
+    PutAt(10,Y+X,Copy(S,1,C),A_GOT); Delete(S,1,C)
+   end
   end
  end;
- (* the song as it stands *)
- if SongEmpty then S:='no song yet'
- else begin
-  S:=Song.Title; if S='' then S:='untitled';
-  S:=S+'   '+Num(TopPattern+1,1)+' patterns, '+Num(Song.Len,1)+' in the order';
-  if SongTempo<>0 then S:=S+'   '+Num(SongTempo,1)+' bpm'
- end;
- if Playing then S:=S+'   playing '+Num(PlayPat,2)+':'+Num(PlayRow,2);
- PutAt(2,21,'Song',A_HEAD); PutAt(8,21,Copy(S,1,72),A_TEXT);
- S:=SndName; if AskReady then S:=S+'   beat expert ready' else S:=S+'   no beat expert';
- PutAt(2,22,'Sound',A_HEAD); PutAt(8,22,Copy(S,1,72),A_DIM);
- X:=2;
- X:=Button(X,23,'F5','Play'); X:=Button(X,23,'F8','Stop'); X:=Button(X,23,'F7','Another take');
- X:=Button(X,23,'Ctrl-Z','Undo'); X:=Button(X,23,'Ctrl-S','Save');
+ if Length(Input)>72 then S:=Copy(Input,Length(Input)-71,72) else S:=Input;
+ PutAt(3,21,Chr(16),A_YOU); PutAt(5,21,S,A_ASK);
+ KeyLine(5,22,'F5 play  F8 stop  F7 another take  Ctrl-Z undo  Ctrl-S save  F3 notes',A_HEAD,A_TEXT);
  I:=Length(Input); if I>72 then I:=72;
- Show(5+I,4)
+ Show(5+I,21)
 end;
 
 procedure DrawPattern;
@@ -266,32 +322,37 @@ begin
  PutAt(PANEL,6,S,A_TEXT);
  PutAt(PANEL,7,'Octave '+Chr(48+Octave)+'   Sample '+Hex2(CurSmp),A_TEXT);
  for I:=1 to 9 do begin
-  if I=CurSmp then A:=A_BEAT else A:=SmpColour[I] and 7;
-  if (I<>CurSmp) and (A=1) then A:=9;
+  if I=CurSmp then A:=A_SEL else A:=SmpColour[I];
   if Song.Smp[I].Len>0 then PutAt(PANEL,8+I,Hex2(I)+' '+Song.Smp[I].Name,A)
  end;
  S:=SndName; PutAt(PANEL,18,Copy(S,1,22),A_DIM); PutAt(PANEL,19,Copy(S,23,22),A_DIM);
  if AskReady then S:='beat expert ready' else S:='no beat expert';
  PutAt(PANEL,20,S,A_DIM);
- S:=''; for I:=1 to 80 do S:=S+Chr(196);
- PutAt(1,22,S,A_DIM);
+ S:=''; for I:=1 to 80 do S:=S+Chr(205);
+ PutAt(1,22,S,$03);
  if Length(Input)>76 then S:=Copy(Input,Length(Input)-75,76) else S:=Input;
- PutPad(1,23,80,'> '+S,A_BEAT);
+ PutPad(1,23,80,'  '+S,A_ASK); PutAt(1,23,Chr(16),A_YOU);
  if Prompting then begin
   I:=Length(Input); if I>76 then I:=76;
   Show(3+I,23)
  end else Show(0,0)
 end;
 
-procedure Draw; far;
-var S:String;
+(* The bottom line: keys bright, what they do beside them. *)
+procedure StatusBar(S:String);
 begin
+ PutPad(1,25,80,'',A_STATUS); KeyLine(2,25,S,A_STATKEY,A_STATUS);
+ if Playing and (View<>V_COMPOSE) then PutAt(73,25,Chr(14)+' '+Num(PlayPat,2)+':'+Num(PlayRow,2),A_STATON)
+end;
+
+procedure Draw; far;
+begin
+ Levels;
  MenuBar(0);
- PutPad(1,24,80,Copy(Answer,1,80),A_ANSWER);
- if Prompting then S:=' Enter do it   Esc back to the pattern   a request, a command or a line of beats'
- else if View=V_COMPOSE then S:=' F1 Help  F2 Compose  F3 Pattern  F4 Ideas  F5 Play  F10 Menu  Alt-X Quit'
- else S:=' F1 Help  F2 Compose  F5 Song  F6 Pattern  F8 Stop  Enter Ask  F10 Menu';
- PutPad(1,25,80,S,A_KEYS);
+ PutPad(1,24,80,' '+Copy(Answer,1,79),A_ANSWER);
+ if Prompting then StatusBar('Enter do it  Esc back to the pattern  a request, a command or a line of beats')
+ else if View=V_COMPOSE then StatusBar('F1 Help  F2 Compose  F3 Pattern  F4 Ideas  F5 Play  F10 Menu  Alt-X Quit')
+ else StatusBar('F1 Help  F2 Compose  F5 Song  F6 Pattern  F8 Stop  Enter Ask  F10 Menu');
  if View=V_COMPOSE then DrawCompose else DrawPattern;
  SeenRow:=PlayRow; SeenPat:=PlayPat; Dirty:=False
 end;
@@ -319,9 +380,14 @@ begin Answer:=S; Dirty:=True end;
 procedure ShowAsk(Reading:Boolean; Done,Total:Integer; var Part:String); far;
 begin
  if Scripted then Exit;
- if Reading then Answer:='the beat expert is reading  '+Num(Done,1)+'/'+Num(Total,1)
+ if Reading then Answer:='the beat expert is reading'
  else Answer:='the beat expert writes  '+Part;
  Draw;
+ if Reading and (Total>0) then begin
+  (* how far it has read, as a bar *)
+  PutAt(30,24,Chr(222),A_HEAD); Meter(31,24,36,Longint(Done)*1000 div Total,$0A,A_DIM); PutAt(67,24,Chr(221),A_HEAD);
+  PutAt(69,24,Num(Longint(Done)*100 div Total,1)+'%  ',A_BEAT); Show(0,0)
+ end;
  while KeyHit do if GetKey=K_ESC then AskCancel:=True
 end;
 
@@ -520,10 +586,130 @@ const Lines:array[1..24] of String[78]=(
 var I:Integer;
 begin
  for I:=1 to 25 do PutPad(1,I,80,'',A_TEXT);
- for I:=1 to 24 do if I=1 then PutAt(3,I+1,Lines[I],A_BEAT) else PutAt(3,I+1,Lines[I],A_TEXT);
+ for I:=1 to 24 do
+  if I=1 then PutAt(3,I+1,Lines[I],A_TRK)
+  else if (Lines[I]<>'') and (Lines[I][1]<>' ') then PutAt(3,I+1,Lines[I],A_ASK)
+  else PutAt(3,I+1,Lines[I],A_TEXT);
  Show(0,0);
  I:=NextKey;
  Dirty:=True
+end;
+
+(* The opening: green letters rain down the screen, and what they leave
+   behind them is a music note and the name.  Then the bar of what is
+   being made ready.  Any key goes straight on. *)
+const
+ NoteArt:array[0..9] of String[19]=(
+  '      #############',
+  '      #############',
+  '      ##         ##',
+  '      ##         ##',
+  '      ##         ##',
+  '      ##         ##',
+  '   #####      #####',
+  ' #######    #######',
+  ' #######    #######',
+  '  #####      ##### ');
+ NoteCol:array[0..9] of Byte=(13,13,13,13,9,9,11,11,10,10);
+ NOTE_X=31; NOTE_Y=2;
+ LogoArt:array[0..4] of String[62]=(
+  '####   ###   #### #####  ###  #   # #   #   ##### ####  #   # ',
+  '#   # #   # #       #     #   ##  #  # #      #   #   # #  #  ',
+  '####  #####  ###    #     #   # # #   #       #   ####  ###   ',
+  '#     #   #     #   #     #   #  ##   #       #   #  #  #  #  ',
+  '#     #   # ####    #    ###  #   #   #       #   #   # #   # ');
+ LogoCol:array[0..4] of Byte=(11,11,9,13,13);
+ LOGO_X=10; LOGO_Y=13; TRK_AT=44;      (* from this column of the name on, the letters are yellow *)
+ Sub1='M O D   T R A C K E R';
+ Sub2='songs from plain words   '#250'   four channels   '#250'   a 386 will do';
+
+(* What stands at a cell of the picture. *)
+procedure Pic(X,Y:Integer; var Ch:Char; var At:Byte);
+begin
+ Ch:=' '; At:=A_TEXT;
+ if (Y>=NOTE_Y) and (Y<NOTE_Y+10) and (X>=NOTE_X) and (X<NOTE_X+19) then begin
+  if NoteArt[Y-NOTE_Y][X-NOTE_X+1]='#' then begin Ch:=Chr(219); At:=NoteCol[Y-NOTE_Y] end
+ end
+ else if (Y>=LOGO_Y) and (Y<LOGO_Y+5) and (X>=LOGO_X) and (X<LOGO_X+62) then begin
+  if LogoArt[Y-LOGO_Y][X-LOGO_X+1]='#' then begin
+   Ch:=Chr(219); if X-LOGO_X>=TRK_AT then At:=14 else At:=LogoCol[Y-LOGO_Y]
+  end
+ end
+ else if (Y=19) and (X>=30) and (X<30+Length(Sub1)) then begin Ch:=Sub1[X-29]; At:=A_BEAT end
+ else if (Y=20) and (X>=11) and (X<11+Length(Sub2)) then begin Ch:=Sub2[X-10]; At:=A_DIM end
+end;
+
+(* Wait, unless a key was pressed: then nothing waits any more. *)
+procedure Hold(Ms:Integer);
+var T:Longint; K:Integer;
+begin
+ Show(0,0);
+ if Scripted or SplashSkip then Exit;
+ T:=Ticks;
+ repeat until (Ticks-T>=Ms) or (Ticks<T) or KeyHit;
+ if KeyHit then begin K:=GetKey; SplashSkip:=True end
+end;
+
+(* The rain, for Frames frames or (below 0) until all of the picture stands. *)
+procedure Splash(Frames:Integer);
+const TAIL=7;
+var Col,Spd:array[1..80] of Integer; F,X,Y,K:Integer; Seed:Longint; Ch:Char; At:Byte; Busy:Boolean;
+ function Rnd(N:Integer):Integer;
+ begin
+  Seed:=(Seed*1103515245+12345) and $7FFFFFFF;
+  Rnd:=Integer((Seed shr 16) mod N)
+ end;
+begin
+ for Y:=1 to 25 do PutPad(1,Y,80,'',A_TEXT);
+ Seed:=1994; F:=0;
+ for X:=1 to 80 do begin Col[X]:=-Rnd(22); Spd[X]:=1+Rnd(2) end;
+ repeat
+  Busy:=False;
+  for X:=1 to 80 do if Col[X]-TAIL-1<=25 then begin
+   Busy:=True; Y:=Col[X];
+   if (Y>=1) and (Y<=25) then PutAt(X,Y,Chr(33+Rnd(90)),$0A);
+   if (Y+1>=1) and (Y+1<=25) then PutAt(X,Y+1,Chr(33+Rnd(90)),$0F);
+   (* behind the rain the picture is left standing *)
+   for K:=TAIL to TAIL+1 do if (Y-K>=1) and (Y-K<=25) then begin
+    Pic(X,Y-K,Ch,At); PutAt(X,Y-K,Ch,At)
+   end;
+   Inc(Col[X],Spd[X])
+  end;
+  Inc(F); Hold(30)
+ until not Busy or SplashSkip or ((Frames>=0) and (F>=Frames));
+ if (Frames>=0) and Busy then begin Show(0,0); Exit end;
+ for Y:=1 to 25 do for X:=1 to 80 do begin Pic(X,Y,Ch,At); PutAt(X,Y,Ch,At) end;
+ (* a gleam runs over the name *)
+ if not Scripted then for X:=LOGO_X to LOGO_X+64 do begin
+  for Y:=LOGO_Y to LOGO_Y+4 do begin
+   Pic(X,Y,Ch,At); if Ch<>' ' then PutAt(X,Y,Ch,$0F);
+   if X>LOGO_X+2 then begin Pic(X-3,Y,Ch,At); PutAt(X-3,Y,Ch,At) end
+  end;
+  Hold(8)
+ end;
+ for Y:=1 to 25 do for X:=1 to 80 do begin Pic(X,Y,Ch,At); PutAt(X,Y,Ch,At) end;
+ Show(0,0)
+end;
+
+(* The bar under the picture: Done of Total made ready, and what the last was. *)
+procedure BootBar(Done,Total:Integer; What:String; Good:Boolean);
+var J,N:Integer;
+begin
+ N:=36*Done div Total;
+ PutAt(21,22,Chr(222),A_HEAD);
+ for J:=0 to 35 do
+  if J>=N then PutAt(22+J,22,Chr(250),A_DIM)
+  else if J*3<N then PutAt(22+J,22,Chr(219),$0B)
+  else PutAt(22+J,22,Chr(219),$0A);
+ PutAt(58,22,Chr(221),A_HEAD); PutAt(60,22,Num(100*Done div Total,1)+'%  ',A_BEAT);
+ PutPad(1,23,80,'',A_TEXT);
+ if What<>'' then begin
+  PutAt(22,23,Chr(16),A_YOU); PutAt(24,23,Copy(What,1,26),A_TEXT);
+  for J:=25+Length(Copy(What,1,26)) to 51 do PutAt(J,23,Chr(250),A_DIM);
+  if Good then PutAt(53,23,'ONLINE',A_GOT) else PutAt(53,23,'ABSENT',$0C)
+ end;
+ if Done=Total then PutAt(33,24,Chr(16)+' SYSTEM  READY '+Chr(17),A_GOT);
+ Hold(160)
 end;
 
 procedure Command(S:String); forward;
@@ -684,6 +870,14 @@ begin
   PushKeys(Rest); Live:=True;
   while (QHead<>QTail) and not Quit do begin Draw; HandleKey(NextKey) end;
   Live:=False; Draw
+ end
+ else if (W='splash') and Scripted then begin
+  (* the opening, as a picture in NAME.BIN: "splash 20 NAME" after 20 frames
+     of rain, "splash NAME" whole with its bar *)
+  Line:=Rest;
+  if IsNumber(Word1(Line),V) then begin Splash(V); Rest:=Line end
+  else begin Splash(-1); BootBar(3,4,'beat expert',AskReady); BootBar(4,4,'sound',True) end;
+  if Rest<>'' then SaveScreen(Upper(Copy(Rest,1,8))+'.BIN')
  end
  else if (W='shot') and Scripted and IsNumber(Word1(Rest),V) and (Rest<>'') then begin
   (* a picture of the screen when the Vth note from now is shown going in *)
@@ -952,7 +1146,7 @@ end;
 
 (* Does this line change the song?  What does is put by for undo first. *)
 function Changing(S:String):Boolean;
-const Quiet=',shot,save,play,stop,help,quit,exit,styles,tunes,show,device,rate,pattern,pat,bar,row,use,wav,undo,screen,keys,';
+const Quiet=',splash,shot,save,play,stop,help,quit,exit,styles,tunes,show,device,rate,pattern,pat,bar,row,use,wav,undo,screen,keys,';
 begin
  Changing:=Pos(','+Lower(Word1(S))+',',Quiet)=0
 end;
@@ -1215,8 +1409,8 @@ begin
   for I:=0 to N-1 do with Items[First[M]+I] do begin
    Y:=3+I;
    if Id=0 then begin
-    S:=Chr(195); while Length(S)<W+1 do S:=S+Chr(196); S:=S+Chr(180);
-    PutAt(MenuX[M],Y,S,A_BOX)
+    S:=Chr(199); while Length(S)<W+1 do S:=S+Chr(196); S:=S+Chr(182);
+    PutAt(MenuX[M],Y,S,A_BOXFRAME)
    end else if I=Cur then begin
     PutPad(MenuX[M]+1,Y,W,' '+Text,A_SEL); PutAt(MenuX[M]+W-Length(Key),Y,Key,A_SEL)
    end else begin
@@ -1300,7 +1494,7 @@ begin
 end;
 
 procedure Run;
-var S:String;
+var S:String; I:Integer;
 begin
  CurPat:=0; CurRow:=0; CurChan:=0; CurField:=0; Octave:=2; CurSmp:=K_LEAD; CurOrder:=0;
  FromBar:=0; ToBar:=3; Input:=''; FileName:='SONG.MOD'; Prompting:=False; Quit:=False; Dirty:=True;
@@ -1308,13 +1502,19 @@ begin
  Modified:=False; Live:=False; InArr:=False; Declined:=False; HaveUndo:=False; LastSong:=''; SameAgain:=False;
  HistN:=0; QHead:=0; QTail:=0; SnapN:=0; ArrTake:=0; Watch:=True; Shown:=0; ShotAt:=0; Skip:=False; SongMade:=False; ViewKey:=NextKey; ViewBack:=Draw;
  if Scripted then View:=V_PATTERN else View:=V_COMPOSE;
+ SplashSkip:=False; for I:=0 to T_CHANS-1 do Lvl[I]:=0;
+ if not Scripted then begin SysOpen; Splash(-1); BootBar(0,4,'',True) end;
  if not LoadBank(HomeDir+'BEATS.TXT') and not LoadBank('BEATS.TXT') then begin
+  if not Scripted then SysClose;
   Fatal('BEATS.TXT, the beat bank, is missing or has a line that is not a pattern.')
  end;
+ if not Scripted then BootBar(1,4,'beat bank, '+Num(BankCount,1)+' styles',True);
  NewSong;
- if not MakeKit then Fatal('not enough memory.');
+ if not MakeKit then begin if not Scripted then SysClose; Fatal('not enough memory.') end;
+ if not Scripted then BootBar(2,4,'drum kit, 9 samples',True);
  AskShow:=ShowAsk;
  if not AskOpen(HomeDir+'BEAT.BIN') then AskOpen('BEAT.BIN');
+ if not Scripted then BootBar(3,4,'beat expert',AskReady);
  if Scripted then begin
   HaveSound:=False;
   while not Eof and not Quit do begin
@@ -1325,8 +1525,9 @@ begin
    end
   end
  end else begin
-  SysOpen;
   HaveSound:=SndOpen; Live:=True;
+  BootBar(4,4,Copy(SndName,1,26),HaveSound); Hold(500);
+  while KeyHit do I:=GetKey;
   Answer:='Type what you want and press Enter.  F1 is help, F10 the menus.';
   repeat
    SndPoll;

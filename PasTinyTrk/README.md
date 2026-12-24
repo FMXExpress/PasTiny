@@ -2,11 +2,13 @@
 
 A four-channel MOD tracker where you type what the drums and the bass should do, and a small network writes the beat. It builds for DOS on a 386 with Free Pascal, and the same source is a Delphi 1 project for Windows 3.1.
 
+![The opening screen: a music note and the name, with the bar of what is made ready](docs/splash.png)
+
 ![The Compose screen: three requests and what was made of each](docs/compose.png)
 
 **[Download PASTRK.ZIP](dist/PASTRK.ZIP)** for DOS: the program, both networks, the eleven demo songs as `.MOD` files with the scripts that made them, and `CWSDPMI.EXE`. It needs a 386 and no coprocessor. It also plays any four-channel `.MOD`: `load NAME`, then `play song`.
 
-The pictures on this page are the tracker's own 80 x 25 screen, written out by a script on the Linux build and drawn with a modern font; on a VGA card the letters are the card's.
+The pictures on this page are the tracker's own 80 x 25 screen, written out by a script on the Linux build and drawn with a modern font in the tracker's sixteen colours; on a VGA card the letters are the card's.
 
 The program opens on **Compose**: a box to say what you want, and under it each request with what was made of it, in words. F5 plays the song, F7 writes another take of it, Ctrl-Z takes the last request back, Ctrl-S saves. F10 opens the menus, which hold everything else. F3 shows the notes.
 
@@ -25,6 +27,8 @@ The second line of each pair is what the network wrote. The tracker compiles it,
 
 Type one of these in the box and press Enter. None needs anything else from this page.
 
+![The Compose screen before anything is asked](docs/home.png)
+
 | Type | You get |
 |---|---|
 | `edm christmas song` | a whole song: a carol the tracker picks, a house beat |
@@ -38,6 +42,14 @@ Type one of these in the box and press Enter. None needs anything else from this
 Then F5 to hear it and Ctrl-S to keep it. F4 lists the styles, the tunes and the moods, and puts the one you choose into the box. A sentence the tracker cannot read is refused with these examples in the answer.
 
 ## The screens
+
+The colours are PasTiny's: the VGA card's sixteen colours are set to deep navy and neon, with double frames, titles on tabs and bars for anything that has a level. A card that is not VGA keeps its own sixteen.
+
+The program opens with green letters raining down the screen; what they leave standing behind them is a music note and the name. Under it a bar fills as the beat bank, the drum kit, the beat expert and the sound device are made ready. Any key skips it.
+
+![The rain part of the way down, the note and the name showing behind it](docs/rain.png)
+
+On the Compose screen the panel at the right shows the four channels as bars while a song plays, how far through the song it is, the tempo, the sound device and whether the beat expert is there. While the expert reads a request its progress is a bar on the answer line.
 
 ![The Song menu open over the Compose screen](docs/menu.png)
 
@@ -236,15 +248,16 @@ Run `python3 tests/test_beat.py` for the first five rows, and add `--model` for 
 | PC speaker, recorded, against what it was sent | of 2,964 ticks holding a note of 110 to 1000 Hz, 2,851 measured at that pitch |
 | AdLib, recorded, against what it was sent | of 2,159 held melody notes, the note is the strongest pitch near it in 1,636 (1,578 in the Sound Blaster recording, by the same measure) |
 | AdLib against Sound Blaster, where the energy lies | below 100 Hz 16% against 17%, 100 to 300 Hz 45% against 50%, 300 to 2000 Hz 31% against 27%, above 2000 Hz 8% against 6% |
-| The screens, menus and boxes, keys pressed by a script (`keys` lines, `tests/test_beat.py`) | 33 checks of what stands on the screen and what it did to the song and the files, no failures |
-| The same key script on `TRACKER.EXE` under DOSBox-X, 386, no coprocessor | 12 screens, the saved `.MOD`, the `.WAV` and the printed output byte-identical to the Linux build's |
-| Interactive screen under DOSBox-X, keys typed by the emulator | File menu, Open, a file chosen from the list, F5, F3, a typed command, F8, F2, `quit`: every key taken, 27 s of Sound Blaster sound while the Pattern screen followed the song to pattern 3. With the notes shown going in: a song asked for, written and the program left, on the final build |
+| The screens, menus and boxes, keys pressed by a script (`keys` lines, `tests/test_beat.py`) | 36 checks of what stands on the screen and what it did to the song and the files, no failures |
+| The same key script on `TRACKER.EXE` under DOSBox-X, 386, no coprocessor | 14 screens (two of the opening among them), the saved `.MOD`, the `.WAV` and the printed output byte-identical to the Linux build's |
+| Interactive screen under DOSBox-X, keys typed by the emulator | the opening played through, then File menu, Open, a file from the list, F5, a typed command, F8, `quit`: every key taken, 18 s of Sound Blaster sound; the screen saved while it played shows the four channel bars and the song bar moving |
 | Windows build | every unit compiles with Free Pascal's Win16 compiler; not linked, not run |
 
 Not checked:
 
 - The repository's owner listened to the WAV renders of the demos and found they sounded good. That is one listener, on the renders: the rebuilt `INVENT` demo (it changed when the mood expert arrived) has not been heard, and nothing has been heard through the Windows code. The owner also listened to the first AdLib and speaker recordings and found the Sound Blaster the better of the two cards: its acid line had a rich bass and the AdLib's was flat. The AdLib's bass and acid instruments were made again for that, and balanced against the Sound Blaster recording by measurement; the AdLib recording above is the new one and has not been listened to.
 - The three devices have played only in DOSBox-X. The recordings run 0.4 to 0.5% long for all three alike, which is put down to the recording and not measured further.
+- The neon colours have not been seen on a screen: the pictures here are drawn from the screen's letters and colour numbers with the same sixteen colour values the program sends the card, and the emulator ran without a display. The calls are the ones PasTiny's own screen uses.
 - How the notes going in look at speed has not been seen by anyone: a script took one picture part of the way, and the emulator run only shows that the show ends and leaves the right song. How long it takes on a real 386 is not measured.
 - The emulator's key typing failed on some runs against a ten-line test program too, so the interactive screen has one good run of the new screens to its name; no person has used them yet. The Alt keys and Ctrl-S, Ctrl-Z, Ctrl-O, Ctrl-N have only been pressed by the script, which hands the program their codes, not by a keyboard.
 - `no hats` on its own is read as `H/4`, hats every 4 steps; `house beat with no hats` is read rightly. That is the network, and it was so before these screens.

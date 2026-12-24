@@ -263,10 +263,10 @@ def screens():
     has = lambda name, *texts: all(any(t in l for l in scr(name)) for t in texts)
     top = lambda name: scr(name)[0]
     checks = [
-        ('the first screen asks for a song', has('HOME', 'Describe a song', 'Nothing yet', 'no song yet') and top('HOME').endswith('SONG.MOD') and '*' not in top('HOME')),
-        ('a sentence makes a song, told in words', has('SONG', '> acid silent night', 'a song: silent night as acid at 122 bpm', '8 patterns, 15 in the order   122 bpm') and '* SONG.MOD' in top('SONG')),
+        ('the first screen asks for a song', has('HOME', 'DESCRIBE A SONG', 'Say what you want', 'no song yet', 'MONITOR', 'CHANNELS') and top('HOME').endswith('SONG.MOD') and '*' not in top('HOME')),
+        ('a sentence makes a song, told in words', has('SONG', 'acid silent night', 'a song: silent night as acid at 122 bpm', '8 patterns, 15 long', '122 bpm') and '* SONG.MOD' in top('SONG')),
         ('the song is in memory', '  order 0 1 2 3 4 5 6 7 1 2 3 4 5 6 0\n' in out),
-        ('a beat line is told in words', has('DRUMS', 'techno pattern, 140 bpm, no hats, a fill in the last bar', '  =TECHNO:T140:-H:!FILL')),
+        ('a beat line is told in words', has('DRUMS', 'techno pattern, 140 bpm, no hats, a fill in', '=TECHNO:T140:-H:!FILL')),
         ('a new song is asked about first', has('ASK', 'A new song', 'Write it', 'Cancel')),
         ('Esc keeps the old song', has('KEPT', 'the song is as it was', 'silent night acid')),
         ('another take of a tune it knows is that tune', has('TAKE', 'a song: silent night as acid at 122 bpm')),
@@ -287,9 +287,9 @@ def screens():
         ('quitting with changes is asked about', has('QUIT', 'Quit', 'Save and quit', 'Cancel')),
         ('Cancel stays', has('STAYED', 'Pattern 01') and not has('STAYED', 'Save and quit')),
         ('the tunes it knows', has('TUNES', 'Tunes', 'silent night', 'jingle bells')),
-        ('the tune chosen goes into the box', has('IDEA', 'added to the box') and scr('IDEA')[3].startswith(chr(0x2502) + ' > ') and len(scr('IDEA')[3].strip(chr(0x2502) + ' >')) > 3),
+        ('the tune chosen goes into the box', has('IDEA', 'added to the box') and len(scr('IDEA')[20].strip(chr(0x2551) + chr(0x25ba) + ' ')) > 3),
         ('help', has('HELP', 'F2 Compose', 'F3 Pattern', 'Ctrl-Z takes back', 'Press a key.')),
-        ('nothing runs off the screen', all(len(scr(n)[y]) <= 80 and (y not in (2, 8, 9, 19) or scr(n)[y][79:] in ('\u2510', '\u2518')) for n in ('HOME', 'SONG', 'DRUMS') for y in range(25))),
+        ('nothing runs off the screen', all(len(scr(n)[y]) <= 80 and (not 2 <= y <= 17 or (scr(n)[y][56] == scr(n)[y][79] == '\u2551')) for n in ('HOME', 'SONG', 'DRUMS') for y in range(25))),
         ('quit without saving ends the script', out.rstrip().endswith('> keys alt-x q')),
     ]
     # a tune it invents: another take is another tune, and undo is the one before
@@ -304,8 +304,15 @@ def screens():
     plain = subprocess.run([str(exe)], input='acid silent night\nsave W2\n', capture_output=True, text=True, cwd=d).stdout
     grid = lambda name: sum(1 for l in scr(name)[2:21] for cell in l[4:56].split(chr(0x2502)) if cell.strip() and not cell.strip().startswith('--- .. ...'))
     checks.append(('the show is on the Pattern screen, part of the way', has('MID', 'kick         drums        bass         melody', 'writing', '(any key skips)') and grid('MID') > 0))
-    checks.append(('after it the Compose screen is back', has('END', 'What was made', 'a song: silent night as acid')))
+    checks.append(('after it the Compose screen is back', has('END', 'COMPOSE', 'a song: silent night as acid')))
     checks.append(('the song is the same with the show and without', (d / 'W1.MOD').read_bytes() == (d / 'W2.MOD').read_bytes()))
+    # the opening: the rain leaves the music note and the name standing
+    subprocess.run([str(exe)], input='splash 14 RAIN\nsplash WHOLE\n', capture_output=True, text=True, cwd=d)
+    blocks = lambda name, rows: sum(l.count('\u2588') for l in scr(name)[rows])
+    checks.append(('the opening ends with the note, the name and the bar full', blocks('WHOLE', slice(1, 11)) == 90 and blocks('WHOLE', slice(12, 17)) == 111 and has('WHOLE', 'M O D   T R A C K E R', '100%', 'SYSTEM  READY')))
+    checks.append(('part of the way the rain has left part of it', 0 < blocks('RAIN', slice(1, 17)) < blocks('WHOLE', slice(1, 17)) and sum(c.isalnum() for l in scr('RAIN') for c in l) > 100))
+    colours = lambda name: {(d / (name + '.BIN')).read_bytes()[i] for i in range(1, 4000, 2)}
+    checks.append(('the note and the name are in several colours', {13, 9, 11, 10, 14} <= colours('WHOLE')))
     bad = 0
     for name, ok in checks:
         if not ok: bad += 1; print('screens: wrong:', name)
