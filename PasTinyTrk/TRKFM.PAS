@@ -11,7 +11,11 @@ unit TRKFM;
 
      AdLib (OPL2)   the four channels on four of the chip's nine voices;
                     slides, vibrato, arpeggio, volume and tremolo follow
-                    the song tick by tick
+                    the song tick by tick.  The bass and the acid line
+                    are a saw through a filter that closes, which FM
+                    does not have: the modulator is turned down a step
+                    each tick instead, bright to dull, and a second
+                    voice an octave below gives the weight
      PC speaker     one square wave.  A drum has it for the ticks it lasts
                     (the kick falls in pitch, the others are a rattle of
                     random pitches); otherwise the notes that sound take
@@ -84,29 +88,31 @@ begin Drum:=(Inst>=I_KICK) and (Inst<=I_OPEN) end;
 
 (* ------------------------------------------------------------------ *)
 (* AdLib                                                                *)
-type TPatch=record MChar,MLvl,MAD,MSR,CChar,CLvl,CAD,CSR,Feed:Byte end;
+type TPatch=record MChar,MLvl,MAD,MSR,CChar,CLvl,CAD,CSR,Feed,Step,Top:Byte end;
 const
  (* modulator, then carrier: multiplier and held or not, level, attack and
     decay, sustain and release; then feedback.  The drums are noise made
     by a modulator that feeds on itself. *)
  Patch:array[0..10] of TPatch=(
-  (MChar:$21;MLvl:$1A;MAD:$F2;MSR:$22; CChar:$21;CLvl:$02;CAD:$F2;CSR:$26; Feed:$06),   (* tone, held *)
-  (MChar:$01;MLvl:$0C;MAD:$F8;MSR:$F8; CChar:$01;CLvl:$00;CAD:$F7;CSR:$F7; Feed:$08),   (* kick *)
-  (MChar:$0F;MLvl:$00;MAD:$F7;MSR:$F7; CChar:$01;CLvl:$00;CAD:$F8;CSR:$F8; Feed:$0E),   (* snare *)
-  (MChar:$0E;MLvl:$00;MAD:$F8;MSR:$F8; CChar:$02;CLvl:$04;CAD:$F9;CSR:$F8; Feed:$0E),   (* clap *)
-  (MChar:$0F;MLvl:$00;MAD:$FA;MSR:$FA; CChar:$0C;CLvl:$08;CAD:$FB;CSR:$FB; Feed:$0E),   (* closed hat *)
-  (MChar:$0F;MLvl:$00;MAD:$F7;MSR:$F7; CChar:$0C;CLvl:$0C;CAD:$F7;CSR:$F7; Feed:$0E),   (* open hat *)
-  (MChar:$01;MLvl:$16;MAD:$F6;MSR:$F6; CChar:$01;CLvl:$00;CAD:$F5;CSR:$F5; Feed:$0A),   (* bass *)
-  (MChar:$01;MLvl:$12;MAD:$F4;MSR:$F4; CChar:$01;CLvl:$04;CAD:$F4;CSR:$F4; Feed:$0C),   (* lead *)
-  (MChar:$01;MLvl:$0E;MAD:$F7;MSR:$F7; CChar:$01;CLvl:$06;CAD:$F5;CSR:$F6; Feed:$0C),   (* acid: the modulator dies first, which closes the sound *)
-  (MChar:$01;MLvl:$04;MAD:$F6;MSR:$F6; CChar:$01;CLvl:$00;CAD:$F5;CSR:$F6; Feed:$0C),   (* acid accent *)
-  (MChar:$01;MLvl:$18;MAD:$F5;MSR:$F5; CChar:$01;CLvl:$02;CAD:$F5;CSR:$F6; Feed:$06));  (* plucked *)
+  (MChar:$21;MLvl:$1A;MAD:$F2;MSR:$22; CChar:$21;CLvl:$02;CAD:$F2;CSR:$26; Feed:$06;Step:0;Top:$00),   (* tone, held *)
+  (MChar:$01;MLvl:$0C;MAD:$F8;MSR:$F8; CChar:$01;CLvl:$00;CAD:$F7;CSR:$F7; Feed:$08;Step:0;Top:$00),   (* kick *)
+  (MChar:$0F;MLvl:$00;MAD:$F7;MSR:$F7; CChar:$01;CLvl:$00;CAD:$F8;CSR:$F8; Feed:$0E;Step:0;Top:$00),   (* snare *)
+  (MChar:$0E;MLvl:$00;MAD:$F8;MSR:$F8; CChar:$02;CLvl:$04;CAD:$F9;CSR:$F8; Feed:$0E;Step:0;Top:$00),   (* clap *)
+  (MChar:$0F;MLvl:$00;MAD:$FA;MSR:$FA; CChar:$0C;CLvl:$12;CAD:$FB;CSR:$FB; Feed:$0E;Step:0;Top:$00),   (* closed hat *)
+  (MChar:$0F;MLvl:$00;MAD:$F7;MSR:$F7; CChar:$0C;CLvl:$16;CAD:$F7;CSR:$F7; Feed:$0E;Step:0;Top:$00),   (* open hat *)
+  (MChar:$21;MLvl:$16;MAD:$F0;MSR:$0F; CChar:$01;CLvl:$00;CAD:$F5;CSR:$F5; Feed:$08;Step:2;Top:$2A),   (* bass: the modulator is held and turned down by hand *)
+  (MChar:$01;MLvl:$18;MAD:$F4;MSR:$F4; CChar:$01;CLvl:$01;CAD:$F4;CSR:$F4; Feed:$0C;Step:0;Top:$00),   (* lead *)
+  (MChar:$21;MLvl:$12;MAD:$F0;MSR:$0F; CChar:$01;CLvl:$02;CAD:$F4;CSR:$F5; Feed:$0A;Step:2;Top:$2C),   (* acid *)
+  (MChar:$21;MLvl:$0A;MAD:$F0;MSR:$0F; CChar:$01;CLvl:$00;CAD:$F4;CSR:$F5; Feed:$0C;Step:2;Top:$28),   (* acid accent: brighter, and slower to close *)
+  (MChar:$01;MLvl:$18;MAD:$F5;MSR:$F5; CChar:$01;CLvl:$02;CAD:$F5;CSR:$F6; Feed:$06;Step:0;Top:$00));  (* plucked *)
  (* the chip's level is in steps of 0.75 dB down; this is volume 0..64 in those *)
  Quiet:array[0..64] of Byte=(63,48,40,35,32,30,27,26,24,23,21,20,19,18,18,17,16,15,15,14,13,13,12,12,11,11,10,10,10,9,9,8,8,8,7,7,7,6,6,6,5,5,5,5,4,4,4,4,3,3,3,3,2,2,2,2,2,1,1,1,1,1,0,0,0);
  ModOp:array[0..T_CHANS-1] of Byte=(0,1,2,8);
+ SubOp:array[0..T_CHANS-1] of Byte=(9,10,16,17);            (* the second voice of a channel is the chip's voice 4 + channel *)
+ SUBQUIET=0;                                               (* how much quieter the second voice is: not at all *)
  (* what the drums are played at, in Hz; the kick falls through its three in its first ticks *)
  KickHz:array[0..2] of Word=(150,90,55);
-type TFmChan=record Inst:Integer; Key:Boolean; Age:Integer; LastF:Word; LastLvl:Byte end;
+type TFmChan=record Inst:Integer; Key,Sub:Boolean; Age:Integer; LastF:Word; LastLvl,LastMod:Byte end;
 var Fm:array[0..T_CHANS-1] of TFmChan;
 
 procedure FmReset;
@@ -114,7 +120,7 @@ var R,C:Integer;
 begin
  for R:=1 to $F5 do FmOut(R,0);
  FmOut($01,$20);                                           (* the chip's other wave shapes may be asked for *)
- for C:=0 to T_CHANS-1 do begin Fm[C].Inst:=-1; Fm[C].Key:=False; Fm[C].Age:=0; Fm[C].LastF:=$FFFF; Fm[C].LastLvl:=255 end
+ for C:=0 to T_CHANS-1 do begin Fm[C].Inst:=-1; Fm[C].Key:=False; Fm[C].Sub:=False; Fm[C].LastMod:=255; Fm[C].Age:=0; Fm[C].LastF:=$FFFF; Fm[C].LastLvl:=255 end
 end;
 
 (* The chip's number for a pitch: 10 bits and an octave, with the key bit above. *)
@@ -130,13 +136,25 @@ begin
 end;
 
 procedure FmTick;
-var C,I:Integer; V:TVoice; F:Word; H:Longint; Lvl:Byte;
+var C,I:Integer; V:TVoice; F:Word; H:Longint; Lvl,M:Byte;
+
+ procedure KeyOff(C:Integer);
+ begin
+  with Fm[C] do begin
+   if Key then begin
+    FmOut($B0+C,(LastF shr 8) and $1F);
+    if Sub then FmOut($B4+C,(LastF shr 8) and $1F)
+   end;
+   Key:=False
+  end
+ end;
+
 begin
  for C:=0 to T_CHANS-1 do with Fm[C] do begin
   Voice(C,V);
   if V.Fresh then begin
    (* let go of the old note, change the instrument if the sample changed, strike *)
-   if Key then begin FmOut($B0+C,(LastF shr 8) and $1F); Key:=False end;
+   KeyOff(C);
    I:=Instrument(V.Smp);
    if I<>Inst then begin
     Inst:=I;
@@ -145,17 +163,35 @@ begin
     FmOut($60+ModOp[C],Patch[I].MAD);   FmOut($63+ModOp[C],Patch[I].CAD);
     FmOut($80+ModOp[C],Patch[I].MSR);   FmOut($83+ModOp[C],Patch[I].CSR);
     FmOut($C0+C,Patch[I].Feed);
-    LastLvl:=255
+    Sub:=Patch[I].Step<>0;
+    if Sub then begin
+     (* the same sound with its carrier at half the pitch *)
+     FmOut($20+SubOp[C],Patch[I].MChar); FmOut($23+SubOp[C],Patch[I].CChar and $F0);
+     FmOut($60+SubOp[C],Patch[I].MAD);   FmOut($63+SubOp[C],Patch[I].CAD);
+     FmOut($80+SubOp[C],Patch[I].MSR);   FmOut($83+SubOp[C],Patch[I].CSR);
+     FmOut($C4+C,Patch[I].Feed)
+    end;
+    LastLvl:=255; LastMod:=255
    end;
    Age:=0; LastF:=$FFFF
   end else Inc(Age);
   if Inst<0 then begin end
   else if not V.Sounding and not V.Fresh then begin
-   if Key then begin FmOut($B0+C,(LastF shr 8) and $1F); Key:=False end
+   KeyOff(C)
   end else begin
    Lvl:=Patch[Inst].CLvl+Quiet[V.Vol];
    if Lvl>63 then Lvl:=63;
-   if Lvl<>LastLvl then begin FmOut($43+ModOp[C],Lvl); LastLvl:=Lvl end;
+   if Lvl<>LastLvl then begin
+    FmOut($43+ModOp[C],Lvl);
+    if Sub then if Lvl+SUBQUIET>63 then FmOut($43+SubOp[C],63) else FmOut($43+SubOp[C],Lvl+SUBQUIET);
+    LastLvl:=Lvl
+   end;
+   if Sub then begin
+    (* the filter closing: the modulator a step down for each tick the note has sounded *)
+    if Age>20 then M:=Patch[Inst].Top else M:=Patch[Inst].MLvl+Age*Patch[Inst].Step;
+    if M>Patch[Inst].Top then M:=Patch[Inst].Top;
+    if M<>LastMod then begin FmOut($40+ModOp[C],M); FmOut($40+SubOp[C],M); LastMod:=M end
+   end;
    case Inst of
     I_KICK: if Age<=2 then H:=Longint(KickHz[Age])*16 else H:=Longint(KickHz[2])*16;
     I_SNARE: H:=220*16;
@@ -167,6 +203,7 @@ begin
    if (F<>LastF) or V.Fresh then begin
     FmOut($A0+C,F and 255);
     FmOut($B0+C,((F shr 8) and $1F) or $20);
+    if Sub then begin FmOut($A4+C,F and 255); FmOut($B4+C,((F shr 8) and $1F) or $20) end;
     LastF:=F; Key:=True
    end
   end
