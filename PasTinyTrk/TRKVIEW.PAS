@@ -21,8 +21,9 @@ interface
 uses TRKSYS;
 const
  V_MAXLIST=64;
- (* black on grey, as the boxes of the time were; the choice in green *)
- A_BOX=$70; A_BOXHI=$7F; A_BOXKEY=$74; A_BOXDIM=$78; A_SEL=$2F; A_FIELD=$1F; A_SHADOW=$08;
+ (* the colours of PasTiny: cyan frames on navy, titles on teal tabs, the choice on teal *)
+ A_BOX=$1F; A_BOXHI=$1B; A_BOXKEY=$1E; A_BOXDIM=$17; A_SEL=$3F; A_FIELD=$0E; A_SHADOW=$08;
+ A_FRAME=$0B; A_TAB=$3F; A_BOXFRAME=$1B;
 type
  TViewKey=function:Integer;
  TViewBack=procedure;
@@ -31,10 +32,12 @@ type
 var ViewKey:TViewKey; ViewBack:TViewBack;
 
 function Spaces(N:Integer):String;
-(* A frame of line characters, W wide and H high, its title in the top line. *)
+(* A frame of double lines, W wide and H high, its title on a tab in the top line. *)
 procedure Frame(X,Y,W,H:Integer; Title:String; Attr:Byte);
 (* The same, filled, with a shadow to the right and below. *)
 procedure Box(X,Y,W,H:Integer; Title:String);
+(* A bar W cells wide filled to V of 1000, in half cells; the rest is dots. *)
+procedure Meter(X,Y,W,V:Integer; Attr,Back:Byte);
 (* Text holds lines parted by |, Buttons names parted by |.  The number of the
    button chosen, from 0; -1 for Esc.  The first letter of a button chooses it. *)
 function MsgBox(Title,Text,Buttons:String):Integer;
@@ -55,21 +58,34 @@ end;
 procedure Frame(X,Y,W,H:Integer; Title:String; Attr:Byte);
 var I:Integer; S:String;
 begin
- S:=Chr(218); for I:=1 to W-2 do S:=S+Chr(196); S:=S+Chr(191);
+ S:=Chr(201); for I:=1 to W-2 do S:=S+Chr(205); S:=S+Chr(187);
  PutAt(X,Y,S,Attr);
- for I:=1 to H-2 do begin PutAt(X,Y+I,Chr(179),Attr); PutAt(X+W-1,Y+I,Chr(179),Attr) end;
- S:=Chr(192); for I:=1 to W-2 do S:=S+Chr(196); S:=S+Chr(217);
+ for I:=1 to H-2 do begin PutAt(X,Y+I,Chr(186),Attr); PutAt(X+W-1,Y+I,Chr(186),Attr) end;
+ S:=Chr(200); for I:=1 to W-2 do S:=S+Chr(205); S:=S+Chr(188);
  PutAt(X,Y+H-1,S,Attr);
- if Title<>'' then PutAt(X+2,Y,' '+Title+' ',Attr)
+ if Title<>'' then begin
+  PutAt(X+2,Y,Chr(181),Attr); PutAt(X+3,Y,' '+Title+' ',A_TAB); PutAt(X+5+Length(Title),Y,Chr(198),Attr)
+ end
 end;
 
 procedure Box(X,Y,W,H:Integer; Title:String);
 var I:Integer;
 begin
  for I:=0 to H-1 do PutPad(X,Y+I,W,'',A_BOX);
- Frame(X,Y,W,H,Title,A_BOX);
+ Frame(X,Y,W,H,Title,A_BOXFRAME);
  for I:=1 to H do PutAttr(X+W,Y+I,2,A_SHADOW);
  PutAttr(X+2,Y+H,W,A_SHADOW)
+end;
+
+procedure Meter(X,Y,W,V:Integer; Attr,Back:Byte);
+var J,N:Integer;
+begin
+ if V<0 then V:=0; if V>1000 then V:=1000;
+ N:=Longint(V)*W*2 div 1000;
+ for J:=0 to W-1 do
+  if N>=2*J+2 then PutAt(X+J,Y,Chr(219),Attr)
+  else if N=2*J+1 then PutAt(X+J,Y,Chr(221),Attr)
+  else PutAt(X+J,Y,Chr(250),Back)
 end;
 
 (* Part N (from 0) of a string parted by |; '' past the last. *)
@@ -112,7 +128,7 @@ begin
   for I:=0 to NB-1 do begin
    S:=Part(Buttons,I);
    if I=Cur then PutAt(BX,Y+H-3,'  '+S+'  ',A_SEL)
-   else begin PutAt(BX,Y+H-3,'  '+S+'  ',A_BOXHI); PutAt(BX+2,Y+H-3,S[1],A_BOXKEY) end;
+   else begin PutAt(BX,Y+H-3,'  '+S+'  ',A_BOX); PutAt(BX+2,Y+H-3,S[1],A_BOXKEY) end;
    BX:=BX+Length(S)+6
   end;
   Show(0,0);

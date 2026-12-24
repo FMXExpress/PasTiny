@@ -199,18 +199,36 @@ begin
  Halt(1)
 end;
 
+{$IFDEF TRKDOS}
+(* The sixteen colours of PasTiny: deep navy for black, and neon for the
+   rest.  The card's colour table is set, so every screen has them. *)
+procedure Neon;
+const
+ Reg:array[0..15] of Byte=(0,1,2,3,4,5,20,7,56,57,58,59,60,61,62,63);
+ Rgb:array[0..15,0..2] of Byte=(
+ (1,1,7),(5,7,22),(0,26,18),(0,20,30),(40,4,12),(28,6,40),
+ (42,26,4),(40,45,54),(13,16,28),(18,34,63),(18,63,42),(10,57,63),
+ (63,22,34),(63,18,58),(63,54,14),(60,62,63));
+var J:Integer;
+begin
+ if not HasVGA then Exit;
+ for J:=0 to 15 do SetDAC(Reg[J],Rgb[J,0],Rgb[J,1],Rgb[J,2])
+end;
+{$ENDIF}
+
 procedure SysOpen;
 begin
  CursorOn:=True;
- {$IFDEF TRKWIN}ScrOpen(PAL_CLASSIC);{$ENDIF}
- {$IFDEF TRKDOS}if ConsoleIO then begin TextMode(3); DisableBlink end;{$ENDIF}
+ {$IFDEF TRKWIN}ScrOpen(PAL_NEON);{$ENDIF}
+ {$IFDEF TRKDOS}if ConsoleIO then begin TextMode(3); DisableBlink; Neon end;{$ENDIF}
 end;
 
 procedure SysClose;
 begin
  {$IFDEF TRKWIN}ScrClose;{$ENDIF}
  {$IFDEF TRKDOS}
- if ConsoleIO then begin TextAttr:=7; Window(1,1,80,25); ClrScr; Cursor(True); Flush end;
+ (* the mode is set again, which gives the card its own colours back *)
+ if ConsoleIO then begin TextMode(3); TextAttr:=7; Window(1,1,80,25); ClrScr; Cursor(True); Flush end;
  {$ENDIF}
 end;
 
